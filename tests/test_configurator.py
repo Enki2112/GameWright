@@ -125,3 +125,9 @@ def test_cutscenes_prefs_appendix():
     g2 = gdd_reader.read("# X\n## Cutscenes\n### Cutscene: Intro (level: Nope)\n- Participants: A\n## Appendix\n- Room (3 x 3 m)\n")
     msgs = " ".join(i["message"] for i in gdd_lint.lint(g2))
     assert "No trigger" in msgs and "unknown level 'nope'" in msgs and not g2.levels
+
+
+def test_mission_heading_label_is_stripped():
+    g = gdd_reader.read("## Missions\n### Mission: Restore Power (level: Lab)\n- Reach the Lab\n### Quest - Find Ada\n- Talk to Ada\n")
+    assert [(m.id, m.name) for m in g.missions] == [("restore_power", "Restore Power"), ("find_ada", "Find Ada")]
+    assert g.missions[0].level == "lab"

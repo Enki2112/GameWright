@@ -1,0 +1,1251 @@
+<title>GameWright Planner</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: an editor workbench. GDD source on the left, the 2D plan as the work surface in the middle,
+   checks / inspector / approval on the right. Stacks to one column on phones with the plan first.
+   Single dark look on purpose: it is the GameWright brand (navy + signal blue + amber) and matches the engine editors. */
+:root {
+  color-scheme: dark;
+  --bg: #0E1322;
+  --panel: #141B2D;
+  --raised: #1D2640;
+  --line: #2A3555;
+  --line-soft: #1F2844;
+  --fg: #E6EBF5;
+  --muted: #95A1BF;
+  --faint: #66728F;
+  --accent: #4C7DFF;
+  --accent-soft: rgba(76, 125, 255, .16);
+  --amber: #FFB547;
+  --ok: #3FB68B;
+  --warn: #F2C14E;
+  --err: #E8625E;
+  --path: #2BBFB3;
+  --corridor: #3A4566;
+  --grid: #1B2440;
+  --grid-major: #2A3658;
+  --room: #2C3552;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --r: 8px;
+}
+* { box-sizing: border-box; }
+html, body { background: var(--bg); color: var(--fg); }
+body { font: 14px/1.5 var(--font-body); -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--panel); }
+
+/* ---------- header + stage rail */
+.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line);
+  box-shadow: inset 0 -2px 0 rgba(255, 181, 71, .55); }
+.top-in { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; padding-block: 10px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand img { width: 28px; height: 28px; }
+.brand b { font: 700 18px/1 var(--font-display); letter-spacing: .01em; }
+.brand span { color: var(--muted); font-size: 12px; }
+.rail { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; margin-left: auto; list-style: none; padding: 0; margin-block: 0; }
+.rail li { display: flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 999px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.rail li img { width: 16px; height: 16px; opacity: .9; }
+.rail li .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+.rail li[data-s="ok"] .dot { background: var(--ok); }
+.rail li[data-s="warn"] .dot { background: var(--warn); }
+.rail li[data-s="err"] .dot { background: var(--err); }
+.rail li[data-s="now"] { background: var(--accent-soft); color: var(--fg); }
+.rail li[data-s="now"] .dot { background: var(--accent); box-shadow: 0 0 0 3px rgba(76,125,255,.25); }
+.rail li.engine { opacity: .5; }
+.rail .sep { width: 14px; height: 1px; background: var(--line); padding: 0; border-radius: 0; }
+.rail .tag { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); padding: 0 4px; }
+
+/* ---------- workbench grid */
+.work { display: grid; gap: 14px; padding-block: 14px 32px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  grid-template-columns: minmax(0, 1fr); grid-template-areas: "plan" "side" "gdd"; }
+@media (min-width: 900px) { .work { grid-template-columns: minmax(0, 1fr) minmax(280px, 330px); grid-template-areas: "plan side" "gdd side"; } }
+@media (min-width: 1280px) { .work { grid-template-columns: minmax(300px, 380px) minmax(0, 1fr) minmax(290px, 340px); grid-template-areas: "gdd plan side"; align-items: start; } }
+.pane { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.gdd { grid-area: gdd; } .plan { grid-area: plan; } .side { grid-area: side; }
+.card { background: var(--panel); border: 1px solid var(--line-soft); border-radius: var(--r); min-width: 0; }
+.card-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-bottom: 1px solid var(--line-soft); }
+.card-h h2 { margin: 0; font: 600 13px/1.2 var(--font-display); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.card-h h2 img { width: 16px; height: 16px; }
+.card-h .grow { flex: 1; }
+.card-b { padding: 12px; }
+.hint { color: var(--faint); font-size: 12px; }
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+/* ---------- buttons */
+.btn { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px; border-radius: 7px; border: 1px solid var(--line);
+  background: var(--raised); color: var(--fg); font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.btn:hover { border-color: #3B4A75; background: #232E4D; }
+.btn:active { transform: translateY(1px); }
+.btn img { width: 16px; height: 16px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { background: #5E8BFF; }
+.btn.armed { background: var(--warn); border-color: var(--warn); color: #1A1406; }
+.btn.done { background: rgba(63,182,139,.16); border-color: rgba(63,182,139,.5); color: var(--ok); }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+.btn.ghost:hover { color: var(--fg); background: var(--raised); }
+.btn.sm { height: 26px; padding: 0 9px; font-size: 12px; }
+.btn[disabled] { opacity: .45; cursor: default; }
+label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+/* ---------- GDD editor */
+.gdd textarea { display: block; width: 100%; min-height: 440px; resize: vertical; border: 0; border-radius: 0 0 var(--r) var(--r);
+  background: transparent; color: #CDD5E8; padding: 12px; font: 12.5px/1.65 var(--font-mono); tab-size: 2; }
+.gdd textarea:focus-visible { outline-offset: -2px; }
+.gdd .card.drop { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.parsed { display: flex; gap: 14px; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid var(--line-soft); font-size: 12px; color: var(--muted); }
+.parsed b { color: var(--fg); font-weight: 600; }
+
+/* ---------- issue lists (lint + checks) */
+.issues { list-style: none; margin: 0; padding: 0; }
+.issues li { display: grid; grid-template-columns: 3px minmax(0, 1fr); gap: 10px; padding: 8px 12px; border-top: 1px solid var(--line-soft); font-size: 13px; }
+.issues li:first-child { border-top: 0; }
+.issues li::before { content: ""; border-radius: 2px; background: var(--faint); }
+.issues li[data-sev="error"]::before { background: var(--err); }
+.issues li[data-sev="warn"]::before { background: var(--warn); }
+.issues li[data-sev="info"]::before { background: #56658C; }
+.issues .where { display: block; font-size: 11px; letter-spacing: .04em; color: var(--faint); text-transform: uppercase; }
+.issues li.link { cursor: pointer; }
+.issues li.link:hover { background: rgba(255,255,255,.02); }
+.issues .empty { grid-template-columns: 1fr; color: var(--muted); }
+.issues .empty::before { display: none; }
+.tally { display: flex; gap: 6px; flex-wrap: wrap; }
+.pill { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+  background: var(--raised); color: var(--muted); font-variant-numeric: tabular-nums; }
+.pill.err { background: rgba(232,98,94,.15); color: var(--err); }
+.pill.warn { background: rgba(242,193,78,.14); color: var(--warn); }
+.pill.ok { background: rgba(63,182,139,.15); color: var(--ok); }
+.pill.accent { background: var(--accent-soft); color: #9DB7FF; }
+
+/* ---------- plan surface */
+.toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border-bottom: 1px solid var(--line-soft); }
+.toolbar h1 { margin: 0; font: 600 17px/1.2 var(--font-display); text-wrap: balance; }
+.toolbar .sub { color: var(--muted); font-size: 12px; }
+.toolbar .grow { flex: 1; }
+select, input[type=number] { height: 28px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); padding: 0 8px; }
+input[type=number] { width: 100%; font-family: var(--font-mono); font-size: 12.5px; }
+.field { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.mapwrap { position: relative; overflow: hidden; border-radius: 0 0 var(--r) var(--r); }
+#map, #elev { display: block; width: 100%; height: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+#map .room { cursor: grab; }
+#map .room:focus { outline: none; }
+#map .room:focus-visible .box { stroke: var(--accent); stroke-width: 2.5px; }
+#map.dragging .room { cursor: grabbing; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; padding: 8px 12px; border-top: 1px solid var(--line-soft); font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.legend i.line { height: 0; border-top: 2px dashed var(--path); border-radius: 0; width: 16px; }
+.status-line { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding: 8px 12px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line-soft); }
+
+/* ---------- side */
+.state { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.state .big { font: 600 20px/1 var(--font-display); }
+.badge { font: 600 11px/1 var(--font-body); letter-spacing: .08em; text-transform: uppercase; padding: 5px 8px; border-radius: 5px; }
+.badge.draft { background: rgba(255,181,71,.15); color: var(--amber); }
+.badge.approved { background: rgba(63,182,139,.16); color: var(--ok); }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.stats div { background: var(--bg); border-radius: 6px; padding: 8px; }
+.stats b { display: block; font: 500 17px/1.2 var(--font-mono); }
+.stats span { font-size: 11px; color: var(--faint); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.filehint { margin-top: 8px; font-size: 12px; color: var(--faint); }
+.filehint code { font-family: var(--font-mono); color: var(--muted); }
+.route { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 12px; }
+.route button { border: 0; background: var(--raised); border-radius: 5px; padding: 2px 7px; cursor: pointer; font-size: 12px; }
+.route button:hover { background: #26315A; }
+.route .arr { color: var(--faint); }
+.objs { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 6px; }
+.objs li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; font-size: 13px; align-items: start; }
+.objs .n { width: 20px; height: 20px; border-radius: 50%; background: #F58C33; color: #111; font: 700 11px/20px var(--font-body); text-align: center; }
+.objs .rm { color: var(--faint); font-size: 12px; }
+.objs .rm.none { color: var(--warn); }
+dl.kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; margin: 0; font-size: 13px; }
+dl.kv dt { color: var(--faint); }
+dl.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.xy { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; margin-top: 12px; }
+.xy label { font-size: 11px; color: var(--faint); display: grid; gap: 3px; }
+details.card > summary { list-style: none; cursor: pointer; }
+details.card > summary::-webkit-details-marker { display: none; }
+details.card > summary h2::after { content: "+"; margin-left: 6px; color: var(--faint); }
+details.card[open] > summary h2::after { content: "–"; }
+details.card:not([open]) > summary { border-bottom: 0; }
+.metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.metrics label { display: grid; gap: 3px; font-size: 11.5px; color: var(--muted); }
+.sys h3 { margin: 12px 0 6px; font: 600 11px/1 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+.sys h3:first-child { margin-top: 0; }
+.sys ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.sys li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: start; background: var(--bg); border-radius: 6px; padding: 8px; font-size: 12.5px; }
+.sys li.picked { box-shadow: inset 0 0 0 1px rgba(76,125,255,.6); }
+.sys li .nm { font-weight: 600; }
+.sys li .why { color: var(--muted); font-size: 12px; }
+.sys li .gaps { color: var(--faint); font-size: 11.5px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.seg button { border: 0; background: transparent; padding: 3px 10px; font-size: 12px; cursor: pointer; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+
+/* ---------- toast + dialog */
+#toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 20px); opacity: 0;
+  background: #26314F; border: 1px solid var(--line); color: var(--fg); padding: 9px 14px; border-radius: 8px; font-size: 13px;
+  transition: opacity .18s, transform .18s; pointer-events: none; z-index: 20; max-width: calc(100vw - 32px); }
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+dialog { background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; width: min(760px, calc(100vw - 32px)); padding: 0; }
+dialog::backdrop { background: rgba(5, 8, 16, .7); }
+dialog textarea { width: 100%; height: min(60vh, 520px); background: var(--bg); border: 0; padding: 12px; font: 12px/1.5 var(--font-mono); color: #CDD5E8; resize: none; }
+dialog .card-h { justify-content: space-between; }
+@media (prefers-reduced-motion: reduce) { #toast { transition: none; } .btn:active { transform: none; } }
+@media (max-width: 640px) { .rail { margin-left: 0; } .rail li:not([data-s="now"]) .lbl { display: none; } .gdd textarea { min-height: 320px; } }
+</style>
+
+<header class="top">
+  <div class="top-in">
+    <div class="brand"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAFK0lEQVR4nMxWb0xbVRQ/973XltLSlj9l5c+YbpbocMPxbzpd3JDINljQfdhMNMbtk5os0/lBP4AJi/tAYjRZiCbLMP7JTBaXRcI2dWy6GYEhYhhzIJHBhhYGhQctLf333r3e99rXtbSMADV4vtxz7zn3nN+955x7DwOrTAysMv0nAMjF8r3kQiUh558/uZguggQT+a1YBePpTmo6SV5gcAXa3XplIf3E38BEelXYuUQieu9B6ly8xdFJ36MEC9sYBLk4BPLqDe7hWS9K2rs10D9fv/0Wt3bCAabqMuGPGb41z3TnE5AvlxDw69ZbbBPuQ4DYthxz0sCiAGx2dz0QoQ4hQCRoBrx+CqBXJdmDsnwBLKkkrC+IAJd7VCDSsegRvC/da4PIyHL+yccRIk30KsQxu/tYlll3bEEAY5Ou16iT9yWeuvBTBL9SGOKMm9H4AlAorU86mD8tqYJT2TPnRZzHB0USPz6DBkvdv1gpmyRyRh8rODSMMAvq2f6AP2WjitqsH7V7bmebtaeV/VFJODrhGgeEMqliC85IPrAWIY+0Xv0uyQM1tMrAMBy8cBy1K3t2vEVM+hTolPidaZcajuZ/1BS0TF4BjD6lHlKAUZ0YKz5jpfxuatuWY9blKvvDSTg1NZcrOZd4lqDTivOlUMWay09B8PpoQNgW6vCsPMeBGmCYr0MnzrHb3VkxAHyYWBQeIzIIy6B12rtPhtiraM93NEzknCIy3P0snDgBgOwYACslHetijOqZguCMNMuD+59LNHPlm1Q7unfG2xeVhDeGWZhyIOjo5w5U1ZJtyjq9NoMCn1bHC1RWrMhoqWok2fb0n/WylNKRm42Gqlrr4epegBOb3+xbrxsqnpv11PzYw4HZRGDTQ2IsgK7bbGpLm1rmeRfaT035FBmJRImgJjJzFVmp6bpOGkc8eb6hOeurKKT07b19+qMbPgQjx2f09vHAC2sAE58pfACFeSyHcaYZMCyHWMBQaOzRS3z3dJkrUtbOP+MWMCvjLDNcA7MRQ56ZuO6fJ0SjdncJHbpC05Jss65bkS1Whs+t67hZm1+fG0JTjHb98HskCPopnaPReTGgt8LkxoYo+wlJwq2m6/LpA1jFz3cegiBXg8r1FzCB6ShJQgCUpgYB2DzZbXEVxLnm4NtAn0i+I7EAGkveLjCpHHIy9zqf6Iing2raZkVOL7+W2unOKNmKy5DHx3dJo1fUkC9GDmVV1b5xOB6In/hTzgrjWVA5bwE3O6CLAbDcMrznzUqTxo6pp51+oqmk+yrjAfhqaL92e+F54JAfRmzuNTEApDJso2XIO5cWlS//Psj3zBTN9bkKvA/Sc4kGXDd8EjJTfLCnIGPk/nlCtJIyVH5DTODIxQ/Q9/EALGT//9MV0zhHPoMJb1YRQmFfHCFiDAC9OvlOGAwi5ZBgIphUKLzPrAv3huEkNBoRT+MkxagUYXiH8noGMddoiyZ2DfgzP7+i1kp6z24KbDll96iVfYM2n/7jZo0sK7EKm5vsnqhkxAhxCMQdFMDrtM2U+sqOyGYn6h1gVOxL2C90hjqjOkxwnbS+PotAmj5YjFs2iI0kIlqWdAjLSqxiA4HoDw2FahghuUu2s2r25SifkROLKWmI0eoKaEJ8A3LjEiSDjoCKC1rKNEY7SNbQ100TlGWY4v+mUoNLgJxB1LbFpB2OAggL0CghyWD3FlPgrDQfGEUpDjdKKrNi+3zdQRvSj0wiY3khtsU4J0QQzdruhXrMhGf7UmnV34F/AQAA//+m94FMAAAABklEQVQDANFpHpfVpnwFAAAAAElFTkSuQmCC" alt=""><div><b>GameWright</b><br><span>2D plan editor · GDD to approved plan</span></div></div>
+    <ol class="rail" id="rail" aria-label="Pipeline stages"></ol>
+  </div>
+</header>
+
+<main class="work">
+  <section class="pane gdd" aria-label="Game design document">
+    <div class="card" id="gddCard">
+      <div class="card-h">
+        <h2><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAACbklEQVR4nNSXQU8TQRTH35sFgRZTtOkSG4sxarxruRgTMVob+g08eFO+gh/Agxe+gDdPJsaLHoRQkejZ4FFJ0HAotNgtVK1dbLe7z7d1xUY721m7WvkfZib7Zmd+++bNzFsBA5aAAWvIz7i1Y6aEg6dAQQLtqWY8+iiFuAcBhDJDtUoTey2zwk0NFEVERjIRZQZsqL4jXQKe/LTq5OTVPHGiVKkvFokioKghxX5zCGIdpAA0x+V1D+MyVOoLBaJZleVQBXh9LDG2KjNuGeZsG4Soyl44whCXhGEul8uU1XX84jNuuLsAAavsjfl2G+FCC80VhhiHfgHo5zJ3H4S+27lIclRPc3PTM023wHzPnhF9AQwTOX52Qii7NX/1qOt+bh7fNyLopY+ti7J3lWLAcof2UfTQ2H2zWRcOYKe7XW/cagNazRr0A8DT+3oqFsNdruY7nxWNeho8AL/3B34U/993wa+ipWspaAr/u0HDd5hb3ISwAejZ1Rg0cIP3nP/x7JDNfeMlCBkgkKxhUu2qDICZ5U+8BCd7LoH4uoa5F5+LBoQL0IbI5gtcFSBEBQvCpxm+8fCsbyeEt5jLP4SwASifSYIlHvTu6ILOvAw/CI/uGvAhvgK9kxQbJms70HkfhAGA6VWLqyuq/VWD8OCchEQMu5C9x60zXcw1QPs25p6/gYBSj4Gl7CSXN6WJtKPlufxrAOe2zz8+PLF+947WMKZ+n3vENE/c2CgZT2Z+PCNw9rcre0+a0EgTDe8+fwXhKM3/C12TWmkQjmoRNw23oX/ZIyIiTel9U60gv2YyaWSv6fr4NvwJwL/QwM+BbwAAAP//3Xg/qgAAAAZJREFUAwAl5NC3W1ivLgAAAABJRU5ErkJggg==" alt="">Game design document</h2>
+        <span class="grow"></span>
+        <button class="btn ghost sm" id="btnSample" type="button">Load sample</button>
+        <label class="btn sm" for="fileIn">Open .md<input type="file" id="fileIn" accept=".md,.markdown,.txt,text/markdown,text/plain"></label>
+      </div>
+      <div class="parsed" id="parsed"></div>
+      <textarea id="md" spellcheck="false" aria-label="GDD Markdown"></textarea>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAACfklEQVR4nOxXzWsTURCfeW1ps0ZR4lbT0pN68qQoiohVyEcTIn6AIIggCOrBk+AfoF4F8SKe6s2DggebppC0peJB/Kp/gBchmKXdlBzsbojN7jibWAnIbt52l+TSH7vs252Znd++mTdvVkCfIaDPGPQS/lwzJ4SNB0ACQlBjX0z5AD6BboJajXbXm2aVhwMgC4K5uKpcQsSGrIlrCNj5QV/OHSBktKoxVyFSZE0GJfVuIYjv3ir2GQJ4wCzOQdUolIkyE4h1CInAclyNfO2is6TpBjGJh0xiUujm/OoqpUdHcd3LKNRVEFd3PCKgx84YEU410VxkElEISoBahxzG1eh9Vn/y9/b4BpglIhKBCAwR2eADY2r0HsfimTPmmTi5Uvt9GIIQ2HBe4xNs8WJzbDWbrrkmlYT8skC54mXf91K8TWCbgFwhIvBVB1o2Alc2x0MAFTc92b3AN8ZjSrmim9f4ExtqTNEgCIGt1oExVXnZTadnOUCF5CTlU69oJnkIek2ACqkM2GKBp/IKCLzYUwI0M3WW99I33C053dUPGLamO+WhJCHlT+8BVK4D2u8xO//t3/PZ1Akgu8BZNMK3Oth2ChMLa5224cyAiNxlJ0957X2kfDrRcl5IHOFnRZ72CK/jdUArjedL/7V14RCw8DW7NNghL3l6S7PJ2xzzEkt28dkAQbnOmemEbAiOanp9p5tQA/tX/MuFKbBE+4sBn7cbfi5hCFcxW3rnZuvaaFR04xhfPoMkEOnG/k+Xy0DIMYdhaPu/ibnitJedawhGBhQnXhbIAzFbXOSMz/G5xG36nW7OW0ZeQtlfM3JCsFdZ5j8i6eZVikAv0Pft+A8AAAD//6wM1e4AAAAGSURBVAMApOzO2X7lXEgAAAAASUVORK5CYII=" alt="">GDD lint</h2><span class="grow"></span><span class="tally" id="lintTally"></span></div>
+      <ul class="issues" id="lint"></ul>
+    </div>
+  </section>
+
+  <section class="pane plan" aria-label="2D plan">
+    <div class="card">
+      <div class="toolbar">
+        <div><h1 id="planTitle">Plan</h1><div class="sub" id="planSub"></div></div>
+        <span class="grow"></span>
+        <label class="field" for="levelSel" id="levelField">Level <select id="levelSel"></select></label>
+        <label class="field" for="snapSel">Snap <select id="snapSel"><option value="0.5">0.5 m</option><option value="1">1 m</option><option value="2">2 m</option></select></label>
+        <button class="btn sm" id="btnAuto" type="button"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAC4ElEQVR4nOxXTUtUYRQ+Z2YcdcaytASFilxEFPiFhYR9qSRNRm2qRUREu4JaFAT+gaBd1A8IdGUSFOZHhRmpgVQq1KLFQESNU6Og5szk5H1Pz70j5uSo751GZuMDcz/OPee8z3nPx53roAzDQRnGOoGME3DRGkI66kuJXVdxtYuY+xDvffZ1zf43AWk74yTPVAWJY8PyWoYHi7biYjMRw4iaICvD/cWUCUh3YzHNyR2iqdNwnkcsK2ib2V3y/NS/Am0C0tlQicUHsHAupRFaBOTlERdFnA+wk7kkMoPg7iL6QZpzRpa3Qgqc3IJNKFgkfJwSAYq6D+FYFmfD9ezrGdIxk866/URZV6wiFHpFDue91AgQV8Y90jif1FvcsvL1+nG6sZKO3hwQUfMXaW9bPQIs7+Nn3oRirKE0gnWU4kWY/Y7MOkhWhKx+UiR/hM8+NMgmtAhYJLobq8hAGxLnJFcAMbPKOXaTT/QFSRPaBOZJ7MUsaEcqdi+vRBH8DqBYRyndBCz/ApuOuhLM+B0YxW5L6ELPKz6IFr2Gpx5ojVA4v1onJbYJrEiuq6GWlPN13LOqZd/zgdVs0vo65uMv+rFFk9aN4iodmyV9HZyI1BiGXMDW7MT+BMgh7SWFed2kj7hPZq3gEggEQtHzSqlWXpwYxZcDP8K3S4q8zas5k6fHMLLxlrQIqLekgYWlRMQxFgoHwXwrqtiPPn8CcQUbsaNZET95v3ddyhkf/JzUy5IipGEKb9xnqwiDk79K1W/DbwmFzxUXedoCIp6C/lsz2dOjdop1FtFUc9OzDzrKC3nKMlTsr1h5zWPuJLnJHj6Rg8t1FzeREBlyja2nUvR6FHVg/p1qZGN2u5mCnKnhZu/XR2+SenEh6rnYF2rqDcBOyAYSCIyFooeVqB44yU5Uk4/FW7zlzGx71tsiYOLbRGQbK3UdBbUHtyE005CbPS2FhTxNa4C0TsJUsP5llHECfwAAAP//4GdUHgAAAAZJREFUAwDNMAKja8co9QAAAABJRU5ErkJggg==" alt="">Auto layout</button>
+      </div>
+      <div class="mapwrap"><svg id="map" role="group" aria-label="Top-down plan"></svg></div>
+      <div class="legend">
+        <span><i style="box-shadow: inset 0 0 0 2px var(--ok)"></i>Start</span>
+        <span><i style="box-shadow: inset 0 0 0 2px var(--err)"></i>Goal</span>
+        <span><i class="line"></i>Critical path</span>
+        <span><i style="background:#F58C33;border-radius:50%"></i>Objective</span>
+        <span><i style="background: var(--corridor)"></i>Corridor</span>
+        <span id="zoneLegend" style="display:contents"></span>
+      </div>
+      <div class="status-line"><span>Drag a room to move it. Arrow keys nudge the selected room; Shift moves 4 steps.</span></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAACO0lEQVR4nOxWz2sTURD+ZrdoEqLtVlMbSxAioXq1F6Ee1UJB8CgFtbf+Bx4EtagXz160F6kI9SbiD1A8eFDw0osHDx5Ei6bgtvRX+iN0901nk26TbDYJCRv2sh/svsm8nTffe/PtZDWEDA0hIyLQ43Xw+7EbYL4ppo5gYYNolsY/PG9KAIz7AJ1CN8A4LfcWBKCugnAFTMGeALEtBN7UuREyetp8HuN3eFJjXBfqtSfEsJnw7N0DeoE20DYBSX5bkufqJsg5ZQyJ1V0CbgwDXyXhp5JNuCj5R7mD9TohUAbjy9uHNO2YUpa4Q0BOoW1NRZ2wrgR55gTMnREi/0449Ri6YnSPAMytV1LJy41y9CcZSxvBtQ8/EeaaRgTcuvwI7G+e56QKMxWnGpbhCZpg9KydnDE3p/3mRGy2pvPrE/3J760IlPZIrC2kB+KfXWfe3CygCQwpzeSl4oCY9/zmnV1ZFo3JcKEVgY5wNFGjmnlJWagkp6zsKiPXoDcuMAIeTJ1MJefdH//MrUdC4xZ8FBQ1oohAjQhFLNeYleH8qdlQE3/Nwnl3TjR+pFpBx3vVxN3Z3dL8n/8q61n3qcRW3gJWWZLezmDDyTGUSrysI5BfKp4BW3OuUDWijAwZz8LiL4/L61rGuVx/4rCqfmxEqxb8vikkDKfBLa5sf0sb8d81BNLHDv1aNK2P8nExTMS9aIBzOSv2Y0Ev0kHHLEOXYpprFEv1qZ1GsVC0Kvefg32xvIdbeIjegtAJ7AEAAP//tUlolQAAAAZJREFUAwAtz6Xm5NDCEQAAAABJRU5ErkJggg==" alt="">Side elevation</h2><span class="grow"></span><span class="hint">Along X · floors 3.6 m apart · dashed box is the player capsule</span></div>
+      <svg id="elev" role="img" aria-label="Side elevation"></svg>
+    </div>
+  </section>
+
+  <aside class="pane side" aria-label="Review">
+    <div class="card">
+      <div class="card-h"><h2><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAEqElEQVR4nMRXXWgcVRQ+Z/Yvu9M2S7LZNmsjJCpWH1JUWtEgbdRNStKoRaxIQQyYx6LVIiL45FOhahFfFKr4Q8D4ooa1SZs2rUZBo9Q3S4tCqdlssuu2Sfc3mZnTc3dmt7M72d/S5oNl7p4593zfvffce+5IsM6QYJ1hhwZARPZ4PL0lq9EW8d8lYaSlxR1BRAXqBNbq+N8ytUqZ9AFCbQgBe9lkK3FRgOAMSTi+weEebW7GeC1xqwrg0ToiseTrGsA7TOyFGkBAVxGk99p97o95VlahUQELicRmNY0hbj5iCv83EU5z1wsS0r8cAFXCTkR6gN/xzOA2U4hZcHkGApswVreAcCy7jUg5yQ4dxqhOOwgO+/0b/oIKmFtMPsRiPuDQuw3TZTvZgn5/06WaBYSXyUfZ1Hl+uZUI0mw6eJdfPg51IBxNjnDfjxChiQCuyA7Pdq8Xr1YVwGvuCkdT09zxMe64wg49gTb5D2gA87HkDo1ghmM4WcwvgTZPb2lOWM6B+WjyDUGuq8PhRskF2n3yrIiRi4XQw8n8WqlP0QxEiGQtlpxjczP//Y7J90EDoOndXki7HThwIir+83KIRB7g6Y3ZQe70+zGR9y2aAfo/+YJBrtoctsPQAOjEnm5IuS4CaVfoZDCQM6L9Tf2JPkVKFg2qWICGzxitXzd7m/6Beskn+u8Fjaa42cbb5jo4VnOHUcDnusD59FvOScOh8gIQdhrPENRLPtnXASqdyZEDZVjAIPaezZiI9JgGh8luBODznRMioPtIl6AOMLkfVuEs9+xgYpWf+3Bo8nezDxJeNJp3Cy6LgGg02wlGUpIEC0UEof79FAq+xFvJum1Fwil4ite3yxjhMA5OTlj8EPMxMXIts9UiQJGwUFxQudnmpLqfH9+w6yiE+j4xi6DxIQ+knIKsWzfAISb/CqrArqDTIsBjdxZGjTbyF7z3THBGgz6diCN5ETT2oBOk7DgbH9XJtSO4d/JYOVIN9NKdI5VcEYsAcUyKk0+PRd0FMcj0LrUPRGHJi/ix/1OQO8b4z5OG2+e499TbUAFIsN1oKq2tuGwRoI9CJ+ERBos6B6eWwKkG+cWfhulV/j1r9PkBkptGoBqQjJg0YzYXCeBjcyz3RNixcC1zj0WES3sK8jOhk8+AnH0R93+rQgWIygpGSedaMFZWQJPd/QVHXeKmTV1Vj5YGKswEp6ZIQVATA+a9XhakHNX1UhxbPV8WxSz1nYsl3uI9e8R4fYAr2CjcAuYXE8O8BT8z4h3ieMcqChBXMC6jp/nVE5wLYnSP813gPDRCHkvt1DT6iZfUJU4Mro5BXoKi5bKUY1GvZaf8nLhEiMsE327OzcVTPVAveTS9i0ibEuQilschP19KvqYAAXGjRbT3iY4saaM448PRxPt8gnVBFSwuZu5j3w8JtCnRV8Rwgu3ptW5DuQFXCha5Tn4tk+KEg4dvWulnHtVxINtls69GWhfP1iti6UzmWWzyDLZvxGg5jpqu5fOx9EEe0bt3/FpuxtIStSRX0i+zEPFhsgvW+DBh4nNcyb6Xne6vy015wwLMyH+arRC1806hO/Jpdruw7l/HNwAAAP//ImrIHwAAAAZJREFUAwC5VekO1GvjhwAAAABJRU5ErkJggg==" alt="">Review</h2></div>
+      <div class="card-b">
+        <div class="state"><span class="badge draft" id="stateBadge">Draft</span><span class="tally" id="checkTally"></span></div>
+        <div class="stats">
+          <div><b id="stLen">–</b><span>path, m</span></div>
+          <div><b id="stTime">–</b><span>walk time</span></div>
+          <div><b id="stRooms">–</b><span>rooms on path</span></div>
+        </div>
+        <div class="actions">
+          <button class="btn primary" id="btnApprove" type="button">Approve plan</button>
+          <button class="btn" id="btnCopyPlan" type="button">Copy plan JSON</button>
+          <button class="btn ghost" id="btnCopySpec" type="button">Copy GameSpec</button>
+        </div>
+        <div class="filehint" id="fileHint"></div>
+      </div>
+      <ul class="issues" id="checks"></ul>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h2><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAC4ElEQVR4nOxXTUtUYRQ+Z2YcdcaytASFilxEFPiFhYR9qSRNRm2qRUREu4JaFAT+gaBd1A8IdGUSFOZHhRmpgVQq1KLFQESNU6Og5szk5H1Pz70j5uSo751GZuMDcz/OPee8z3nPx53roAzDQRnGOoGME3DRGkI66kuJXVdxtYuY+xDvffZ1zf43AWk74yTPVAWJY8PyWoYHi7biYjMRw4iaICvD/cWUCUh3YzHNyR2iqdNwnkcsK2ib2V3y/NS/Am0C0tlQicUHsHAupRFaBOTlERdFnA+wk7kkMoPg7iL6QZpzRpa3Qgqc3IJNKFgkfJwSAYq6D+FYFmfD9ezrGdIxk866/URZV6wiFHpFDue91AgQV8Y90jif1FvcsvL1+nG6sZKO3hwQUfMXaW9bPQIs7+Nn3oRirKE0gnWU4kWY/Y7MOkhWhKx+UiR/hM8+NMgmtAhYJLobq8hAGxLnJFcAMbPKOXaTT/QFSRPaBOZJ7MUsaEcqdi+vRBH8DqBYRyndBCz/ApuOuhLM+B0YxW5L6ELPKz6IFr2Gpx5ojVA4v1onJbYJrEiuq6GWlPN13LOqZd/zgdVs0vo65uMv+rFFk9aN4iodmyV9HZyI1BiGXMDW7MT+BMgh7SWFed2kj7hPZq3gEggEQtHzSqlWXpwYxZcDP8K3S4q8zas5k6fHMLLxlrQIqLekgYWlRMQxFgoHwXwrqtiPPn8CcQUbsaNZET95v3ddyhkf/JzUy5IipGEKb9xnqwiDk79K1W/DbwmFzxUXedoCIp6C/lsz2dOjdop1FtFUc9OzDzrKC3nKMlTsr1h5zWPuJLnJHj6Rg8t1FzeREBlyja2nUvR6FHVg/p1qZGN2u5mCnKnhZu/XR2+SenEh6rnYF2rqDcBOyAYSCIyFooeVqB44yU5Uk4/FW7zlzGx71tsiYOLbRGQbK3UdBbUHtyE005CbPS2FhTxNa4C0TsJUsP5llHECfwAAAP//4GdUHgAAAAZJREFUAwDNMAKja8co9QAAAABJRU5ErkJggg==" alt="">Critical path</h2></div>
+      <div class="card-b"><div class="route" id="route"></div><ol class="objs" id="objs"></ol></div>
+    </div>
+
+    <div class="card" id="inspector">
+      <div class="card-h"><h2><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAEXElEQVR4nNRXXUxbdRQ/595S2ttNCC0InWHiMpBAYgxq4gy6xDeBBz9ijJGoyXiYoiFuRMUx6nCoQZywGU30wZBpMidqJvVpD+qa8OAWH1jCFNfMIYW1QAdy+33v8dx+QIf024Xsl7S999zz8bv///mfcyrAFkOALUZBBP5eIfPyMpVBAciLABEZ5jxyrxDwXZGDvr9cbvmQJoM8gLkocxCcW5Sf458BNrzjhmcAMwjCm1UWw1eISNn6zJqAy+1vBlSP8WXTWkyCUUDiVcT2JNULQNhlrZAc2fjNSGDO67+TwuoQaz6xLqWfAYv2Wy3FU9rdNe/qPUoEhtndI+sq8I2gF1+vLDU48yKwuEi3BVW5jwA7WUkf93pJAOyuLDeNb2Yz75HbFKBBBKyLcYAQf4/owXSkvBz/yYrAyI9UfHdFoKehWnmZ99Ici0sLJAhvW83GT1kWgTTgPNG5PP79AGpfsv3kjHhi4rLhXdvTGEpLoPszxTl1Vai5b7cCj+8JRSwlcMwoGo+WleEy5ACvl0r9EbnPvSx0fj+h153/Q4SGavXP9zvE3cl6uo2GigK3a7/np0X4ddoYJRkMQc54dhhUMWIKE66/paqSdaPef1bg6rzs/OWirmbMoQ+EFYidbYJF1rQZL8Enp0+jAmmw10Y6SYGXBILDbBPdgiIdBZ96KFzc3BhxVleadqUlwEXFydKapRX86I0vjCqLOiGehEQwxaWr234E7ZsFbz1MbaDCINvXxUUhtjk+2OEXSyXq4hdxWituJJCyEpq3Q3C8Hw+QCPXs5NsoW4R6LjHjrb10tq2XGhK6LT3U2NJLDg5wJin4WESEOvs7eLBEgpSbqIMMsNtQO8dPcoBmXi4+63Avfx5VCSZbD9HnUR8ILyb0+ehdQBW6xo9iVoUoI4E1Iv14jt03tfZCO6/IAK/GDhZ3wHrkGU64Hns/fMlrlXUpzrEZIfG2jAo6qOUIHyQ9eG+VZUzyZC7B8yAQww829JEKpxL3fCy+/smGAcgDWW9BOggFzBW39kR0swhEk4hQ3TN/PXAXFAitnSOoDyb7Tk8AaSJ+0ayGld9dntWhpSUqgRyhtXPNliLqtOYrLnZkJFBlMb1AiK/wuOOFaJLia9zVLs8u+Dq51YqQAdF27Pa9GlC4pLOt5oN9Xee60VlVLu3LSEDr9zss0gmjaKphdx9qQ4XW15Ho+NyCPMnDaEuq4NpA4lqQL/IqDms28YFkyCCYdvKLfbzZLJEyCbX+by3fdkAsEush3guYXj07HZ/1rJ59uEFZy4+9jcquWbfs4M51JjENsc2YoBPq2MdBsxlXUsXJaSjlxBzGWC+AK9cEGjhliNq/9UwAdlaoCdWchtKsj6G1wnjOapGaeOJ+nldhdiN5bSwHFNqrLNL92QbPiYAGbd6vsmwbRYtUWyKpAwJT0D7bjWo/k6u1Wownc/lPEPUJBWDku9ADUjGE9z2m/w3yREEE/g9seSn+FwAA//9sTRTmAAAABklEQVQDAAtptiSo+fEvAAAAAElFTkSuQmCC" alt="">Room</h2><span class="grow"></span><button class="btn ghost sm" id="btnDeselect" type="button" hidden>Clear</button></div>
+      <div class="card-b" id="inspBody"></div>
+    </div>
+
+    <details class="card">
+      <summary class="card-h"><h2><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAADpUlEQVR4nOxXWUhUYRQ+596ZaRrbJkcz7UGoyKDFdoIeWjTJUksKqxeJXnzpJYQWlBYp6kGiqHzS6kEKJLdUcgktsCDNLVKpqEhSG819zFHnns6dcbmOM3o1xAIP3Ln/9p3znf+/5/xnBJhlEWCWZY6ARs0is7nHZxAxgpsXAZGA6LqgN2T6LETzFPDhjDvK+KXLTYbtiCjJc+ge1Ld6QBiMBAkjEGEn0PjVRPAGBMrSSpp0b2/9pwnxChE1FLjMuKB6HIEfLX1rkGzRgHSEpwLckXPBRR6tl4BeiigQy+4J8QSb/bw9KuX2yBE0dpGJrL01rFk3Vj3VI+BjAaHGRpBhByEckQg28FmcGDWEAQI/RM5+OfA8LB9XkjOZ0W/A2uvPMN2Qi9/480wVRUob3qrGFsvW4aVMpMHXyyOTm1d/tvdstA1gFG9zNBvxdcChkfsP3OFdE1ByBoj0Mzm2aDIZMlDNBtL5XTbkf7ivyeOdGrxLAsx+RsNTqf//SkS67g+wqOER+FScukE5weFUvkULfymqEhEV79bYqmJixf6RvBMEKARBs6mCCoP2YnBRJ0xTJt0BKtrnCZZ5xWw8Su7bdCZ+jLk8M8hf22awCi+Y4BK3+GdhBsoNDgQYmDoBytm/Dqyacja0S+73Ld0J5g13wRyYfInHjtkXIW5hgvlif5NuDDbvgBflhjwFwcq7I1Qa6xJCVRNY+D11JeWEPGfl77nrb/d8/oqU9lWxjHDYwdACzgN02dGB7Z61cReG8Yu/3N4Kkk3GRvKk/ZgFN666HNb3VG1jpSEOV6gHSIowr7+T5JyA8WDBFX7dk9tif/shz7o4MH5OBENrSRKTX2ZPuiTdBAl2/FoTn6eaQIffSV5MZ/lOCAUt+OChwmxwJ6H5Z9hOitzUddeCvq0U7JEOZAbCfYw9j2H5bwFcB4zLKBhYvKmLvbsFKoRNceIsOG0pSyzlyEgW+ttB29uQIv7+eg7DSlonw6sKQzXS6R9To+je57tiUuOy/JsVEX86EsygKPW73AHlZdHcZl3f2Gq5xkVG5qgCypTH5DmYhij1j8TV0H3tuE4Jo/gngGPoOPfWTqyO6rjgeKIsWMTRgmU8nsAyX2tYYTRih1sCbgzV8/JXaK9HaM90SjYOywwtig+9vPQfh0c1TrixEILXXHRmqyk6lUZRBR6c1srnqmlqschVUBMfUhqX3VlTLLsPs44Eu1LEeManq8EjzLLM/TWbdQJ/AAAA//+jaKWUAAAABklEQVQDAAX9hW7QXluOAAAAAElFTkSuQmCC" alt="">Gameplay metrics</h2></summary>
+      <div class="card-b">
+        <div class="metrics" id="metrics"></div>
+        <div class="actions"><button class="btn sm ghost" id="btnMetricsReset" type="button">Reset to defaults</button></div>
+      </div>
+    </details>
+
+    <details class="card" id="sysCard">
+      <summary class="card-h"><h2><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAC60lEQVR4nNxWzWsTQRR/b7a26bZR6bZCbJX6jVBB8A9QEIsWvCoelN4EQfDkVbzpvYpXETx4ldavi/4BRVDBYguN2DbiJpGWbEzS7DzfbJJ1t8kmu4kS6g92d2bem3m/nXkfI6DLENBlRCKwmsnvy2TyY+3KOyKQzdIulLRclJRU7ajyjgkU7PwR/mjq4fbhqPKOCfwr9IRRMk2Kl7EwQSRrQ6dS5q+4V4dAHqu1EcXE2gZ93bsT063WxlYKq+ncbSS8F0a3AeYwpk8n4mgGKTQ9glTausHG77dpXGFKFqyZZgqBCxORSJn5ddYY5P19JRBmSKBOZSijwGzDSYL2KLkQVLKBbiHgWbVUYljvR8RiSwIqjoXEQ05Hwn4S8rFDRtDkqDH4BiIg9cOakgizyoCG4qokWFHjvYKWDENfqem5Tqhil8NnmYC0yt94fkxqJYiInh291ma5Ms0m+aQ2XpRgsy1jaAjXfQSagZiVr//i/DiUYdxvEZJ44WUSQsC7nktAMeIjOFA7gmpYPXJUUVru5NlzJ0HS+zr35Qil55PH8eLrBdXlv7ecqRXpdQTxRTU0shcMAzfqCCiMGvo3/qgH1kwr5wzWuak4CkFAOsHvBbf7RzKfGOmfbzRle1XD/5KAzwe8ecCb232Q9AFEQP4i/OjrgusHbu3Ymgfclap5IAOVkuoDe/AZdqJ37sIhwtD8uXmaI+Et1MOOaXpneaBqKAltIlQe4F0eczIYqfIq4xARJbu02yHrvMQ1pEp4b80D4YoR0Gckccc5HFvNCiivgkaUnGsAa8q7XIxUzpBcjPq4GJUbTWlaZlU55u16AB2Ad/vZ6Mjg5SB50zBMDA885PvAJSaxBO1hTosN3GymEPqi8T2buyJtfFrturm9Brd2gHMlm6be2GyYK1moKFBg44uebl1ud2uHIkPyUxjjCtsnFXPyUDugYsDuE/piVHnHBJzMpeHBHqIxbxyHlQeh3dvuX0PXfeA3AAAA///X/JjGAAAABklEQVQDAO63Ypmey5c1AAAAAElFTkSuQmCC" alt="">Systems</h2></summary>
+      <div class="card-b sys" id="systems"></div>
+    </details>
+  </aside>
+</main>
+
+<dialog id="copyDlg" aria-labelledby="copyTitle">
+  <div class="card-h"><h2 id="copyTitle">Copy</h2><button class="btn sm" id="copyClose" type="button">Close</button></div>
+  <div class="card-b" style="padding-bottom:0"><p class="hint" id="copyMsg" style="margin:0 0 8px">Your browser blocked clipboard access. The text is selected: press Ctrl+C.</p></div>
+  <textarea id="copyText" readonly></textarea>
+</dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* GameWright core, browser port of gamewright/gdd_reader.py, gdd_lint.py, layout2d.py and
+   trimforge_core/systems.py (needs + suggest). Keep behaviour in step with the Python; web/check_core.py
+   compares the two on docs/GDD_TEMPLATE.md. Units are metres. */
+const GW = (() => {
+  "use strict";
+  const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const wordRe = w => new RegExp("\\b" + esc(w) + "\\b");
+
+  // ------------------------------------------------------------------ reader
+  const SECTION_KEYS = [
+    ["overview", ["overview", "summary", "concept", "pitch", "about"]],
+    ["levels", ["level", "levels", "map", "maps", "world", "locations", "environments"]],
+    ["missions", ["mission", "missions", "quest", "quests", "objectives", "story beats"]],
+    ["characters", ["character", "characters", "player", "cast", "npc"]],
+    ["enemies", ["enemy", "enemies", "ai", "bosses", "creatures"]],
+    ["items", ["item", "items", "weapons", "pickups", "loot", "inventory"]],
+    ["music", ["music", "audio", "soundtrack"]],
+    ["ui", ["ui", "menus", "menu", "screens", "hud", "interface"]],
+    ["sfx", ["sfx", "sound effects", "sounds"]],
+    ["cutscenes", ["cutscene", "cutscenes", "cinematic", "cinematics", "cinematics list"]],
+    ["appendix", ["appendix", "lore", "notes", "business", "marketing", "references"]],
+  ];
+  const SIZE = /(\d+(?:\.\d+)?)\s*(?:m)?\s*[x×*]\s*(\d+(?:\.\d+)?)\s*m\b/i;
+  const HEIGHT = /(?:height|ceiling|tall)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*m/i;
+  const FLOOR = /(?:floor|level|storey)\s*[:=]?\s*(-?\d+)\b/i;
+  const CONNECT = /(?:connects?\s+(?:to|with)|leads?\s+to|->|→|door\s+to)\s+(.+?)(?:[.;]|$)/i;
+  const OBJ_KINDS = [["defeat", ["defeat", "kill", "destroy", "eliminate", "beat"]], ["collect", ["collect", "find", "gather", "pick up", "retrieve", "grab"]],
+    ["interact", ["activate", "hack", "open", "use", "press", "unlock", "repair", "switch"]],
+    ["escort", ["escort", "protect", "guide"]], ["survive", ["survive", "hold out", "wait"]],
+    ["escape", ["escape", "flee", "get out", "exfil"]], ["talk", ["talk", "speak", "meet", "ask"]],
+    ["defend", ["defend", "guard"]], ["reach", ["reach", "go to", "enter", "get to", "find your way", "head to"]]];
+  const UI_KINDS = [["splash", ["splash", "logo"]], ["main_menu", ["main menu", "title"]], ["settings", ["settings", "options"]],
+    ["pause", ["pause"]], ["hud", ["hud"]], ["game_over", ["game over", "death"]], ["credits", ["credits"]], ["loading", ["loading"]]];
+
+  const sectionOf = title => {
+    const t = title.toLowerCase();
+    for (const [key, words] of SECTION_KEYS) if (words.some(w => wordRe(w).test(t))) return key;
+    return null;
+  };
+  const blocks = md => {
+    const out = []; let cur = [0, "", []];
+    for (const line of md.split(/\r?\n/)) {
+      const m = line.match(/^(#{1,6})\s+(.*)$/);
+      if (m) { out.push(cur); cur = [m[1].length, m[2].trim(), []]; } else cur[2].push(line);
+    }
+    out.push(cur);
+    return out.filter(b => b[1] || b[2].some(l => l.trim()));
+  };
+  const bullets = lines => lines.map(l => l.match(/^\s*(?:[-*+]|\d+[.)])\s+(.*)$/)).filter(Boolean).map(m => m[1].trim());
+  const stripLabel = (text, label) => text.replace(new RegExp("^\\s*(?:" + label + ")\\s*[:\\-–]\\s*", "i"), "").trim();
+  const nameAndRest = b => {
+    const m = b.match(/^\*{0,2}([^:—–(]+?)\*{0,2}\s*(?:[:—–(]\s*(.*))?$/);
+    if (!m) return [b, ""];
+    return [m[1].replace(/^[ *]+|[ *]+$/g, ""), (m[2] || "").replace(/\)+$/, "")];
+  };
+
+  const newRoom = (id, name) => ({ id, name, kind: "room", size_m: [8, 8], height_m: 3, floor: 0, connects: [], tags: [], music: "", locked: false });
+
+  function parseRoom(text, idx) {
+    const t = stripLabel(text, "room");
+    const [name] = nameAndRest(t);
+    const r = newRoom(slug(name) || "room_" + idx, name);
+    const sm = t.match(SIZE);
+    if (sm) r.size_m = [parseFloat(sm[1]), parseFloat(sm[2])]; else r.tags.push("size_missing");
+    const hm = t.match(HEIGHT); if (hm) r.height_m = parseFloat(hm[1]);
+    const fm = t.match(FLOOR); if (fm) r.floor = parseInt(fm[1], 10);
+    const low = t.toLowerCase();
+    for (const tag of ["start", "goal", "boss", "secret", "safe", "checkpoint", "spawn", "exit"])
+      if (wordRe(tag).test(low)) r.tags.push(tag === "exit" ? "goal" : tag === "spawn" ? "start" : tag);
+    for (const kind of ["corridor", "hallway", "outdoor", "courtyard", "arena", "hub", "stairwell", "stairs"])
+      if (low.includes(kind)) { r.kind = { hallway: "corridor", courtyard: "outdoor", stairs: "stairwell" }[kind] || kind; break; }
+    const cm = t.match(CONNECT);
+    if (cm) r.connects = cm[1].split(/,|\band\b|\//).map(slug).filter(Boolean);
+    const mm = t.match(/music\s*[:=]\s*([^,;.)]+)/i);
+    if (mm) r.music = mm[1].trim();
+    return r;
+  }
+
+  function parseObjective(text, idx, mid) {
+    const low = text.toLowerCase();
+    let kind = "reach";
+    for (const [k, words] of OBJ_KINDS) if (words.some(w => wordRe(w).test(low))) { kind = k; break; }
+    const cm = text.match(/\b(\d+)\b/);
+    const tm = text.match(/\b(?:in|at|to|from|the)\s+(?:the\s+)?([A-Z][\w ]+|[a-z][\w ]*room|[a-z][\w ]*hall\w*)/);
+    return { id: mid + "_o" + (idx + 1), text, kind, target: tm ? slug(tm[1]) : "", count: cm && kind === "collect" ? parseInt(cm[1], 10) : 1 };
+  }
+
+  function read(md, titleHint) {
+    const g = { title: titleHint || "Untitled", genre: "", camera: "", summary: "", needs: {}, levels: [], missions: [], actors: [], items: [],
+      music: [], ui: [], sfx: [], cutscenes: [], preferences: {}, systems: { engine: "unity", controller: "", ai: [], frameworks: [], suggestions: {} },
+      flags: [], version: 1 };
+    let section = null, level = null, mission = null, cut = null;
+    for (const [depth, head, lines] of blocks(md)) {
+      if (depth === 1 && head) {
+        const t = head.replace(/\s*[:\-–]?\s*(game design document|gdd)\s*[:\-–]?\s*/gi, "").replace(/^[ :\-–]+|[ :\-–]+$/g, "");
+        g.title = t || g.title;
+      }
+      const sec = head ? sectionOf(head) : null;
+      if (depth === 2 && head) { section = sec; level = mission = cut = null; }   // unknown H2 sections are skipped
+      else if (sec && depth <= 2) { section = sec; level = mission = cut = null; }
+      else if (head && depth >= 3 && section === "levels") {
+        const name = stripLabel(head, "level");
+        level = { id: slug(name), name, setting: "", rooms: [], concept_images: [], notes: [], locked: false };
+        g.levels.push(level);
+      } else if (head && depth >= 3 && section === "missions") {
+        const [name] = nameAndRest(stripLabel(head, "mission|quest"));
+        mission = { id: slug(name), name, level: "", objectives: [], rewards: [], locked: false };
+        const lm = head.match(/level\s*[:=]\s*([^)]+)/i); if (lm) mission.level = slug(lm[1]);
+        g.missions.push(mission);
+      }
+      if (head && depth >= 3 && section === "cutscenes") {
+        const [name] = nameAndRest(stripLabel(head, "cutscene"));
+        cut = { id: slug(name), name, level: "", trigger: "", participants: [], boards: [], lines: "", exit: "" };
+        const lm = head.match(/level\s*[:=]\s*([^)]+)/i); if (lm) cut.level = slug(lm[1]);
+        g.cutscenes.push(cut);
+      }
+      const body = lines.join("\n");
+      const bl = bullets(lines);
+      if (section === "overview") {
+        for (const b of bl.concat(lines.filter(l => l.includes(":")))) {
+          const i = b.indexOf(":"); if (i < 0) continue;
+          const kl = b.slice(0, i).replace(/^[ *\-]+|[ *\-]+$/g, "").toLowerCase(), v = b.slice(i + 1).trim();
+          if (kl === "genre") g.genre = v;
+          else if (["engine", "controller", "ai", "platform", "platforms", "render pipeline"].includes(kl)) g.preferences[kl.replace(/ /g, "_")] = v;
+          else if (["camera", "perspective", "view"].includes(kl)) g.camera = v;
+        }
+        const text = lines.map(l => l.trim()).filter(l => l && !l.startsWith("-") && !l.startsWith("*")).join(" ");
+        if (text && !g.summary) g.summary = text.slice(0, 600);
+      } else if (section === "levels" && level) {
+        for (const b of bl) {
+          if (/^\s*setting\s*:/i.test(b)) level.setting = stripLabel(b, "setting");
+          else if (/^\s*concept\s*:/i.test(b)) level.concept_images.push(stripLabel(b, "concept"));
+          else level.rooms.push(parseRoom(b, level.rooms.length));
+        }
+        for (const m of body.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g)) if (!level.concept_images.includes(m[1])) level.concept_images.push(m[1]);
+      } else if (section === "missions" && mission) {
+        for (const b of bl) {
+          if (/^\s*rewards?\s*:/i.test(b)) mission.rewards.push(...stripLabel(b, "rewards?").split(",").map(x => x.trim()).filter(Boolean));
+          else if (/^\s*level\s*:/i.test(b)) mission.level = slug(stripLabel(b, "level"));
+          else mission.objectives.push(parseObjective(b, mission.objectives.length, mission.id));
+        }
+      } else if (section === "characters" || section === "enemies") {
+        for (const b of bl) {
+          const [name, rest] = nameAndRest(b), low = b.toLowerCase();
+          const role = low.includes("player") || low.includes("protagonist") ? "player" : low.includes("boss") ? "boss" :
+            low.includes("companion") ? "companion" : low.includes("animal") ? "animal" : section === "enemies" ? "enemy" : "npc";
+          const ab = b.match(/abilit(?:y|ies)\s*[:=]\s*(.+)$/i);
+          g.actors.push({ id: slug(name), name, role, abilities: ab ? ab[1].split(",").map(x => x.trim()) : [], notes: rest });
+        }
+      } else if (section === "items") {
+        for (const b of bl) {
+          const [name, rest] = nameAndRest(b), low = b.toLowerCase();
+          const kind = ["gun", "rifle", "sword", "weapon", "pistol", "bow"].some(w => low.includes(w)) ? "weapon" :
+            (low.includes("key") || low.includes("keycard")) ? "key" : ["health", "potion", "medkit", "ammo"].some(w => low.includes(w)) ? "consumable" : "pickup";
+          g.items.push({ id: slug(name), name, kind, notes: rest });
+        }
+      } else if (section === "music") {
+        for (const b of bl) {
+          const [name, rest] = nameAndRest(b);
+          const rooms = [...b.matchAll(/\[\[([^\]]+)\]\]/g)].map(m => slug(m[1]));
+          g.music.push({ id: slug(name), name, mood: rest, rooms });
+        }
+      } else if (section === "ui") {
+        for (const b of bl) {
+          const [name] = nameAndRest(b), low = b.toLowerCase();
+          const k = UI_KINDS.find(([, ws]) => ws.some(w => low.includes(w)));
+          g.ui.push({ id: slug(name), name, kind: k ? k[0] : "menu" });
+        }
+      } else if (section === "cutscenes" && cut) {
+        for (const b of bl) {
+          const i = b.indexOf(":"); const k = (i < 0 ? b : b.slice(0, i)).trim().toLowerCase(), v = i < 0 ? "" : b.slice(i + 1).trim();
+          if (k === "trigger") cut.trigger = v;
+          else if (k === "participants") cut.participants = v.split(",").map(x => x.trim()).filter(Boolean);
+          else if (k === "boards") cut.boards = v.split(/,|\s+(?=https?:\/\/)/).map(x => x.trim()).filter(Boolean);
+          else if (k === "lines") cut.lines = v;
+          else if (k === "exit") cut.exit = v;
+        }
+      } else if (section === "sfx") {
+        for (const b of bl) { const [name, rest] = nameAndRest(b); g.sfx.push({ id: slug(name), name, trigger: rest }); }
+      }
+    }
+    for (const z of g.music) for (const L of g.levels) for (const r of L.rooms) if (z.rooms.includes(r.id) && !r.music) r.music = z.name;
+    if (g.levels.length === 1) for (const m of g.missions) if (!m.level) m.level = g.levels[0].id;
+    for (const L of g.levels) {
+      const ids = Object.fromEntries(L.rooms.map(r => [r.id, r]));
+      for (const r of L.rooms) for (const c of [...r.connects]) if (ids[c] && !ids[c].connects.includes(r.id)) ids[c].connects.push(r.id);
+    }
+    g.needs = needsFromText(md);
+    return g;
+  }
+
+  const findLevel = (g, key) => { const k = key.toLowerCase(); return g.levels.find(l => l.id === k || l.name.toLowerCase() === k) || null; };
+  const findRoom = (L, key) => { const k = slug(key); return L.rooms.find(r => r.id === k || slug(r.name) === k) || null; };
+
+  // ------------------------------------------------------------------ lint
+  function lint(g) {
+    const out = [], add = (severity, where, message) => out.push({ severity, where, message });
+    if (!g.genre) add("warn", "Overview", "No genre stated (e.g. 'Genre: third-person stealth shooter').");
+    if (!g.camera) add("warn", "Overview", "No camera stated (first-person, third-person, top-down).");
+    if (!g.levels.length) add("error", "Levels", "No levels found. Add '### Level: Name' with one bullet per room.");
+    for (const L of g.levels) {
+      if (!L.rooms.length) add("error", "Level " + L.name, "No rooms listed.");
+      const ids = new Set(L.rooms.map(r => r.id));
+      if (L.rooms.length && !L.rooms.some(r => r.tags.includes("start"))) add("warn", "Level " + L.name, "No start room tagged; the first room will be used.");
+      if (L.rooms.length && !L.rooms.some(r => r.tags.includes("goal"))) add("warn", "Level " + L.name, "No goal/exit room tagged; the last mission objective's room will be used.");
+      for (const r of L.rooms) {
+        if (r.tags.includes("size_missing")) add("warn", "Room " + r.name, "No size: add e.g. '12 x 8 m'. A default 8 x 8 m will be used.");
+        for (const c of r.connects) if (!ids.has(c)) add("error", "Room " + r.name, "Connects to unknown room '" + c + "'.");
+        if (!r.connects.length && L.rooms.length > 1) add("warn", "Room " + r.name, "Not connected to anything; it will be placed but unreachable.");
+      }
+      if (!L.concept_images.length) add("info", "Level " + L.name, "No concept image; the 2D plan will be built from text only.");
+    }
+    if (!g.missions.length) add("warn", "Missions", "No missions found. Add '### Mission: Name (level: X)' with one bullet per objective.");
+    for (const m of g.missions) {
+      if (!m.objectives.length) add("error", "Mission " + m.name, "No objectives.");
+      const L = m.level ? findLevel(g, m.level) : null;
+      if (m.level && !L) add("error", "Mission " + m.name, "Refers to unknown level '" + m.level + "'.");
+      for (const o of m.objectives)
+        if (L && o.kind === "reach" && o.target && !findRoom(L, o.target)) add("warn", "Objective " + o.id, "Target '" + o.target + "' is not a room in " + L.name + ".");
+    }
+    if (!g.actors.some(a => a.role === "player")) add("warn", "Characters", "No player character described.");
+    if (!g.ui.length) add("info", "UI", "No screens listed; default splash, main menu, settings, pause, HUD and game over will be generated.");
+    for (const c of g.cutscenes) {
+      if (!c.trigger) add("warn", "Cutscene " + c.name, "No trigger (objective, room or event).");
+      if (!c.exit) add("warn", "Cutscene " + c.name, "No exit state (what gameplay resumes into).");
+      if (c.level && !findLevel(g, c.level)) add("error", "Cutscene " + c.name, "Refers to unknown level '" + c.level + "'.");
+    }
+    if (!g.music.length) add("info", "Music", "No music zones; one ambient zone per level will be created.");
+    return out;
+  }
+
+  // ------------------------------------------------------------------ systems
+  const CATALOG = [
+    { id: "atpc", name: "ATPC (your controller)", engine: "unity", kind: "controller", caps: ["third_person", "shooter", "melee", "climbing", "swimming", "health"] },
+    { id: "invector", name: "Invector Third Person Controller", engine: "unity", kind: "controller", caps: ["third_person", "shooter", "melee", "inventory", "health", "ai_basic", "climbing", "swimming"] },
+    { id: "opsive_ucc", name: "Opsive Ultimate Character Controller", engine: "unity", kind: "controller", caps: ["third_person", "first_person", "shooter", "melee", "inventory", "health", "multiplayer", "vehicles"] },
+    { id: "malbers_ac", name: "Malbers Animal Controller / Human Controllers", engine: "unity", kind: "controller", caps: ["third_person", "animals", "riding", "melee", "creatures", "flying", "swimming", "health"] },
+    { id: "gc2", name: "Game Creator 2", engine: "unity", kind: "framework", caps: ["third_person", "visual_scripting", "quests", "dialogue", "inventory", "stats", "melee", "shooter", "save"] },
+    { id: "fs", name: "FS (Fantacode) Shooter / Melee", engine: "unity", kind: "controller", caps: ["third_person", "shooter", "melee", "parkour", "cover"] },
+    { id: "fps_engine", name: "FPS Engine (Cowsins)", engine: "unity", kind: "controller", caps: ["first_person", "shooter", "movement_advanced"] },
+    { id: "ufe2", name: "Universal Fighting Engine 2", engine: "unity", kind: "framework", caps: ["fighting", "versus", "combos", "menus"] },
+    { id: "starter_assets", name: "Unity Starter Assets", engine: "unity", kind: "controller", caps: ["third_person", "first_person", "prototype"] },
+    { id: "emerald_ai", name: "Emerald AI", engine: "unity", kind: "ai", caps: ["ai_melee", "ai_ranged", "ai_factions", "ai_wildlife", "ai_companion"] },
+    { id: "blaze_ai", name: "Blaze AI", engine: "unity", kind: "ai", caps: ["ai_melee", "ai_ranged", "ai_stealth", "ai_cover", "ai_squad"] },
+    { id: "behavior_designer", name: "Behavior Designer", engine: "unity", kind: "ai", caps: ["ai_custom", "ai_behavior_trees"] },
+    { id: "gasp", name: "Game Animation Sample (motion matching)", engine: "unreal", kind: "controller", caps: ["third_person", "motion_matching", "traversal", "climbing"] },
+    { id: "als", name: "ALS-Refactored", engine: "unreal", kind: "controller", caps: ["third_person", "locomotion_advanced", "climbing"] },
+    { id: "lyra", name: "Lyra framework", engine: "unreal", kind: "framework", caps: ["third_person", "first_person", "shooter", "multiplayer", "abilities", "menus"] },
+    { id: "gas", name: "Gameplay Ability System", engine: "unreal", kind: "framework", caps: ["abilities", "stats", "health"] },
+    { id: "statetree", name: "StateTree + Smart Objects", engine: "unreal", kind: "ai", caps: ["ai_custom", "ai_melee", "ai_ranged", "ai_behavior_trees"] },
+    { id: "mass_ai", name: "Mass AI (crowds)", engine: "unreal", kind: "ai", caps: ["ai_crowds"] },
+  ];
+  const NEED_WORDS = {
+    third_person: ["third-person", "third person", "over-the-shoulder", "tps"], first_person: ["first-person", "first person", "fps"],
+    shooter: ["shooter", "gun", "rifle", "ammo", "shoot", "firearm"], melee: ["melee", "sword", "combo", "parry", "blade", "axe"],
+    fighting: ["fighting game", "fighter", "versus", "1v1", "round-based"], stealth: ["stealth", "sneak", "detection", "takedown"],
+    climbing: ["climb", "mantle", "ledge", "vault", "parkour", "traversal"], swimming: ["swim", "underwater", "dive"],
+    animals: ["animal", "creature", "wolf", "horse", "dragon"], riding: ["ride", "mount", "horse"],
+    vehicles: ["vehicle", "car", "drive", "truck", "airplane", "aircraft"], multiplayer: ["multiplayer", "co-op", "coop", "online", "pvp"],
+    quests: ["quest", "mission", "objective"], dialogue: ["dialogue", "dialog", "conversation", "npc talk"],
+    inventory: ["inventory", "loot", "crafting", "items"], survival: ["survival", "hunger", "stamina", "thirst"],
+    ai_squad: ["squad", "flank", "suppress"], ai_crowds: ["crowd", "civilians", "city population"],
+    ai_wildlife: ["wildlife", "predator", "prey"], ai_companion: ["companion", "ally", "follower"],
+  };
+  const NEED_TO_CAPS = { stealth: ["ai_stealth"], survival: ["stats", "health"], fighting: ["fighting"] };
+
+  function needsFromText(text) {
+    const t = text.toLowerCase(), out = {};
+    for (const [need, words] of Object.entries(NEED_WORDS)) {
+      let hits = 0;
+      for (const w of words) hits += (t.match(new RegExp("(?<![a-z])" + esc(w) + "(?:s|es|ing|ed)?(?![a-z])", "g")) || []).length;
+      if (hits) out[need] = hits;
+    }
+    return out;
+  }
+
+  function suggest(needs, installedIds, engine, prefer) {
+    const have = new Set(installedIds || []), pref = prefer || ["atpc"];
+    const want = new Set();
+    for (const n of Object.keys(needs)) { want.add(n); (NEED_TO_CAPS[n] || []).forEach(c => want.add(c)); }
+    const aiWant = new Set([...want].filter(w => w.startsWith("ai_")));
+    if (want.has("melee")) aiWant.add("ai_melee");
+    if (want.has("shooter")) aiWant.add("ai_ranged");
+    const out = { controller: [], ai: [], framework: [] };
+    for (const c of CATALOG) {
+      if (c.engine !== engine) continue;
+      const caps = new Set(c.caps);
+      const target = c.kind === "ai" ? aiWant : new Set([...want].filter(w => !w.startsWith("ai_")));
+      const covered = [...caps].filter(x => target.has(x)).sort(), missing = [...target].filter(x => !caps.has(x)).sort();
+      const score = covered.length * 2 + (have.has(c.id) ? 5 : 0) + (pref.includes(c.id) ? 2 : 0);
+      if (!covered.length && !have.has(c.id)) continue;
+      const why = [];
+      if (have.has(c.id)) why.push("installed");
+      if (pref.includes(c.id)) why.push("your own system");
+      if (covered.length) why.push("covers " + covered.map(x => x.replace(/_/g, " ")).join(", "));
+      out[c.kind].push({ id: c.id, name: c.name, score, installed: have.has(c.id), covers: covered, gaps: missing, why: why.join("; ") });
+    }
+    for (const k in out) out[k].sort((a, b) => b.score - a.score || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    return out;
+  }
+
+  // ------------------------------------------------------------------ layout
+  const DEFAULT_METRICS = { capsule_d: 0.84, capsule_h: 1.92, corridor_w: 2.4, corridor_len: 4.0, door_w: 1.2,
+    min_room: 2.5, min_height: 2.4, walk_speed: 4.5, max_step: 0.45, mantle: [0.45, 1.4] };
+  const ZONE_COLOURS = ["#1f6f6a", "#6a4c93", "#8a5a2b", "#2f5d8a", "#7a2e4a", "#4f6b2a", "#5a5f6a"];
+
+  const placedRoom = (r, x, y) => ({ id: r.id, name: r.name, x, y, w: r.size_m[0], d: r.size_m[1], floor: r.floor,
+    height: r.height_m, kind: r.kind, tags: [...r.tags], music: r.music });
+  const cx = r => r.x + r.w / 2, cy = r => r.y + r.d / 2;
+  const overlaps = (a, o, gap = 0) => !(a.x + a.w + gap <= o.x || o.x + o.w + gap <= a.x || a.y + a.d + gap <= o.y || o.y + o.d + gap <= a.y);
+  const startRoom = L => L.rooms.find(r => r.tags.includes("start")) || L.rooms[0];
+
+  function place(L, m) {
+    const byId = Object.fromEntries(L.rooms.map(r => [r.id, r]));
+    const gap = m.corridor_len, placed = {};
+    const floors = [...new Set(L.rooms.map(r => r.floor))].sort((a, b) => a - b);
+    for (const fl of floors) {
+      const rooms = L.rooms.filter(r => r.floor === fl);
+      let start = rooms.find(r => r.tags.includes("start"));
+      if (!start) start = rooms.find(r => r.connects.some(c => byId[c] && byId[c].floor !== fl)) || rooms[0];
+      const order = [start.id], seen = new Set([start.id]), floorPlaced = [];
+      const put = (r, x, y) => { const p = placedRoom(r, x, y); placed[r.id] = p; floorPlaced.push(p); return p; };
+      put(start, 0, 0);
+      let pending = rooms.filter(r => r.id !== start.id);
+      while (order.length || pending.length) {
+        if (!order.length) {
+          const r = pending[0];
+          const maxy = Math.max(...floorPlaced.map(p => p.y + p.d));
+          put(r, 0, maxy + gap * 2); seen.add(r.id); order.push(r.id);
+          pending = pending.filter(x => x.id !== r.id);
+          continue;
+        }
+        const cur = placed[order.shift()];
+        for (const nid of byId[cur.id].connects) {
+          const n = byId[nid];
+          if (!n || n.floor !== fl || seen.has(nid)) continue;
+          const [w, d] = n.size_m;
+          const cands = [[cur.x + cur.w + gap, cy(cur) - d / 2], [cx(cur) - w / 2, cur.y + cur.d + gap],
+            [cur.x - gap - w, cy(cur) - d / 2], [cx(cur) - w / 2, cur.y - gap - d]];
+          let spot = null;
+          for (const mult of [1, 1.6, 2.4, 3.5, 5]) {
+            for (const [x, y] of cands) {
+              const x2 = cx(cur) + (x + w / 2 - cx(cur)) * mult - w / 2, y2 = cy(cur) + (y + d / 2 - cy(cur)) * mult - d / 2;
+              const trial = { x: x2, y: y2, w, d };
+              if (!floorPlaced.some(p => overlaps(trial, p, 1.0))) { spot = [x2, y2]; break; }
+            }
+            if (spot) break;
+          }
+          if (!spot) spot = [Math.max(...floorPlaced.map(p => p.x + p.w)) + gap, cur.y];
+          put(n, spot[0], spot[1]); seen.add(nid); order.push(nid);
+          pending = pending.filter(x => x.id !== nid);
+        }
+      }
+    }
+    return placed;
+  }
+
+  function edgePoint(r, tx, ty) {
+    const dx = tx - cx(r), dy = ty - cy(r);
+    if (Math.abs(dx) * r.d >= Math.abs(dy) * r.w) return [dx > 0 ? r.x + r.w : r.x, Math.min(Math.max(ty, r.y + 1), r.y + r.d - 1)];
+    return [Math.min(Math.max(tx, r.x + 1), r.x + r.w - 1), dy > 0 ? r.y + r.d : r.y];
+  }
+  function route(a, b) {
+    const p1 = edgePoint(a, cx(b), cy(b)), p2 = edgePoint(b, cx(a), cy(a));
+    if (Math.abs(p1[0] - p2[0]) < 1e-6 || Math.abs(p1[1] - p2[1]) < 1e-6) return [p1, p2];
+    const horizontalFirst = p1[0] === a.x || p1[0] === a.x + a.w;
+    return [p1, horizontalFirst ? [p2[0], p1[1]] : [p1[0], p2[1]], p2];
+  }
+
+  const graph = L => Object.fromEntries(L.rooms.map(r => [r.id, [...r.connects]]));
+  function shortest(g, a, b) {
+    if (a === b) return [a];
+    const prev = { [a]: null }, q = [a];
+    while (q.length) {
+      const c = q.shift();
+      for (const n of g[c] || []) {
+        if (n in prev) continue;
+        prev[n] = c;
+        if (n === b) { const out = [b]; while (prev[out[out.length - 1]] !== null) out.push(prev[out[out.length - 1]]); return out.reverse(); }
+        q.push(n);
+      }
+    }
+    return [];
+  }
+
+  /** Full plan for a level. `overrides` maps room id -> {x, y} for hand-moved rooms. */
+  function planLevel(g, L, metrics, overrides) {
+    const m = Object.assign({}, DEFAULT_METRICS, metrics || {});
+    const plan = { level: L.id, rooms: [], corridors: [], stairs: [], path: [], objectives: [], checks: [], metrics: m, approved: false };
+    if (!L.rooms.length) return plan;
+    const placed = place(L, m);
+    for (const [id, o] of Object.entries(overrides || {})) if (placed[id]) { placed[id].x = o.x; placed[id].y = o.y; placed[id].moved = true; }
+    plan.rooms = L.rooms.filter(r => placed[r.id]).map(r => placed[r.id]);
+    const done = new Set();
+    for (const r of L.rooms) for (const c of r.connects) {
+      const key = [r.id, c].sort(); const ks = key.join("\u0000");
+      if (done.has(ks) || !placed[c]) continue;
+      done.add(ks);
+      const a = placed[r.id], b = placed[c];
+      if (a.floor !== b.floor) { plan.stairs.push(key); continue; }
+      plan.corridors.push({ a: a.id, b: b.id, points: route(a, b), width: m.corridor_w, floor: a.floor });
+    }
+    criticalPath(g, L, plan);
+    runChecks(L, plan);
+    return plan;
+  }
+
+  function criticalPath(g, L, plan) {
+    const gr = graph(L), start = startRoom(L).id, targets = [];
+    let n = 0;
+    for (const mi of g.missions) {
+      if (mi.level && mi.level !== L.id) continue;
+      for (const o of mi.objectives) {
+        n += 1;
+        let rid = o.target in gr ? o.target : "";
+        if (!rid) { const r = L.rooms.find(r => o.text.toLowerCase().includes(r.name.toLowerCase())); rid = r ? r.id : ""; }
+        if (rid) targets.push(rid);
+        plan.objectives.push([n, rid, o.text]);
+      }
+    }
+    const goal = (L.rooms.find(r => r.tags.includes("goal")) || {}).id;
+    if (goal && (!targets.length || targets[targets.length - 1] !== goal)) targets.push(goal);
+    if (!targets.length) targets.push(L.rooms[L.rooms.length - 1].id);
+    const path = [start];
+    for (const t of targets) {
+      const seg = shortest(gr, path[path.length - 1], t);
+      if (!seg.length) { plan.checks.push({ severity: "error", check: "reachability", message: "No route from " + path[path.length - 1] + " to " + t }); continue; }
+      path.push(...seg.slice(1));
+    }
+    plan.path = path;
+  }
+
+  const f1 = v => v.toFixed(1);
+  const f0 = v => { const r = Math.round(v); return String(Math.abs(v % 1) === 0.5 && r % 2 ? r - 1 : r); };  // Python rounds half to even
+  function runChecks(L, plan) {
+    const m = plan.metrics, out = plan.checks, add = (severity, check, message) => out.push({ severity, check, message });
+    const gr = graph(L), reach = new Set(), q = [startRoom(L).id];
+    while (q.length) { const c = q.shift(); if (reach.has(c)) continue; reach.add(c); q.push(...(gr[c] || [])); }
+    for (const r of L.rooms) if (!reach.has(r.id)) add("error", "reachability", r.name + " cannot be reached from the start");
+    for (const [n, rid, text] of plan.objectives) {
+      if (rid && !reach.has(rid)) add("error", "objectives", "Objective " + n + " (" + text + ") is in an unreachable room");
+      if (!rid) add("warn", "objectives", "Objective " + n + " (" + text + ") is not tied to a room; place its trigger by hand");
+    }
+    for (const r of plan.rooms) {
+      if (Math.min(r.w, r.d) < m.min_room) add("warn", "metrics", r.name + " is " + f1(Math.min(r.w, r.d)) + " m wide: tight for the " + m.capsule_d.toFixed(2) + " m capsule to turn");
+      if (r.height < m.min_height) add("error", "metrics", r.name + " ceiling " + f1(r.height) + " m is below the " + f1(m.min_height) + " m minimum");
+      const deg = (gr[r.id] || []).length;
+      if (deg === 1 && !r.tags.some(t => ["start", "goal", "secret", "boss"].includes(t))) add("info", "flow", r.name + " is a dead end (fine for loot/secrets, consider a loop)");
+    }
+    if (m.corridor_w < m.capsule_d * 2) add("warn", "metrics", "Corridors (" + f1(m.corridor_w) + " m) fit one character at a time");
+    if (m.door_w < m.capsule_d + 0.1) add("error", "metrics", "Doors (" + m.door_w.toFixed(2) + " m) are narrower than the capsule");
+    for (let i = 0; i < plan.rooms.length; i++) for (const b of plan.rooms.slice(i + 1)) {
+      const a = plan.rooms[i];
+      if (a.floor === b.floor && overlaps(a, b)) add("error", "layout", a.name + " overlaps " + b.name);
+    }
+    let length = 0;
+    const byId = Object.fromEntries(plan.rooms.map(r => [r.id, r]));
+    for (let i = 0; i + 1 < plan.path.length; i++) {
+      const ra = byId[plan.path[i]], rb = byId[plan.path[i + 1]];
+      if (ra && rb) length += Math.abs(cx(ra) - cx(rb)) + Math.abs(cy(ra) - cy(rb)) + 3.5 * Math.abs(ra.floor - rb.floor);
+    }
+    plan.length_m = length; plan.time_s = length / m.walk_speed;
+    add("info", "pacing", "Critical path ≈ " + f0(length) + " m, " + f0(length / m.walk_speed) + " s at walking pace, through " + plan.path.length + " rooms");
+  }
+
+  /** Plan as the engine plugins read it (same keys as layout2d.Plan.to_json). */
+  function planJson(plan) {
+    const d = {
+      level: plan.level,
+      rooms: plan.rooms.map(r => ({ id: r.id, name: r.name, x: r.x, y: r.y, w: r.w, d: r.d, floor: r.floor, height: r.height, kind: r.kind, tags: r.tags, music: r.music })),
+      corridors: plan.corridors, stairs: plan.stairs, path: plan.path, objectives: plan.objectives, checks: plan.checks,
+      metrics: plan.metrics, approved: !!plan.approved,
+    };
+    return JSON.stringify(d, null, 2);
+  }
+
+  return { slug, read, lint, needsFromText, suggest, planLevel, planJson, findLevel, findRoom, DEFAULT_METRICS, ZONE_COLOURS, CATALOG, cx, cy, overlaps };
+})();
+
+
+</script>
+<script>
+(() => {
+"use strict";
+const SAMPLE = "# Signal Lost: Game Design Document\n\n## Overview\nA short paragraph about the game.\n- Genre: third-person stealth shooter\n- Camera: third-person, over the shoulder\n- Platform: PC\n- Engine: Unity 6 URP\n- Controller: ATPC\n- AI: Blaze AI\n\n## Levels\n### Level: Research Station\n- Setting: abandoned arctic research station at night\n- Concept: concept/research_station.png\n- Airlock (6 x 4 m, start) connects to Lobby\n- Lobby (14 x 10 m, height 4 m, music: Tension) connects to Security Office, Server Hall, Stairwell\n- Security Office (6 x 5 m) connects to Lobby\n- Server Hall (18 x 12 m, height 5 m, music: Combat) connects to Lobby, Generator Room\n- Generator Room (10 x 8 m) connects to Server Hall\n- Stairwell (4 x 6 m, height 7 m) connects to Lobby, Roof Access\n- Roof Access (12 x 12 m, outdoor, floor 1, exit) connects to Stairwell\n\n## Missions\n### Mission: Restore Power (level: Research Station)\n- Find the keycard in the Security Office\n- Reach the Server Hall\n- Activate the generator in the Generator Room\n- Escape through the Roof Access\n- Rewards: Thermal goggles\n\n## Characters\n- Mara Kade: player, field engineer. Abilities: hack, climb, takedown\n- Doctor Venn: companion, scientist who follows the player\n\n## Enemies\n- Station Guard: patrols, rifle, investigates noise\n- Hound: animal, tracks the player by scent\n\n## Items\n- Security keycard: opens the Server Hall\n- Medkit: restores health\n- Suppressed pistol: weapon\n\n## Music\n- Tension: low drones, distant metal creaks [[Lobby]] [[Airlock]]\n- Combat: pulsing synth percussion [[Server Hall]]\n\n## UI\n- Splash: studio logo\n- Main menu\n- Settings: graphics, audio, controls, accessibility\n- Pause\n- HUD: health, ammo, objective\n- Game over\n\n## SFX\n- Footstep: on every step, by surface\n- Keycard accept: when a door unlocks\n- Generator start: when the generator is activated\n\n## Cutscenes\n### Cutscene: C01 Power Restored (level: Research Station)\n- Trigger: Activate the generator in the Generator Room\n- Participants: Mara Kade, Doctor Venn\n- Boards: boards/c01_power_restored.pdf\n- Lines: script/c01.txt\n- Exit: player control in the Generator Room, objective 4 active\n\n## Appendix\nLore, pitch and business notes stay here; GameWright does not parse this section.\n\n<!--\nRules the reader understands:\n- One room per bullet under \"### Level: Name\". Size as \"W x D m\"; optional \"height N m\", \"floor N\",\n  tags start / goal (or exit) / boss / secret / safe / checkpoint, \"music: Zone\", \"outdoor\", \"corridor\", \"stairwell\",\n  and \"connects to A, B\".\n- One objective per bullet under \"### Mission: Name (level: Level)\". Verbs pick the trigger type:\n  reach, collect/find, activate/hack/open, defeat, escort, survive, escape, talk, defend.\n- Music zones list rooms in [[double brackets]].\n- Anything missing is reported by GDD lint; nothing is invented.\n-->\n";
+const ICON = { gdd: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAACbklEQVR4nNSXQU8TQRTH35sFgRZTtOkSG4sxarxruRgTMVob+g08eFO+gh/Agxe+gDdPJsaLHoRQkejZ4FFJ0HAotNgtVK1dbLe7z7d1xUY721m7WvkfZib7Zmd+++bNzFsBA5aAAWvIz7i1Y6aEg6dAQQLtqWY8+iiFuAcBhDJDtUoTey2zwk0NFEVERjIRZQZsqL4jXQKe/LTq5OTVPHGiVKkvFokioKghxX5zCGIdpAA0x+V1D+MyVOoLBaJZleVQBXh9LDG2KjNuGeZsG4Soyl44whCXhGEul8uU1XX84jNuuLsAAavsjfl2G+FCC80VhhiHfgHo5zJ3H4S+27lIclRPc3PTM023wHzPnhF9AQwTOX52Qii7NX/1qOt+bh7fNyLopY+ti7J3lWLAcof2UfTQ2H2zWRcOYKe7XW/cagNazRr0A8DT+3oqFsNdruY7nxWNeho8AL/3B34U/993wa+ipWspaAr/u0HDd5hb3ISwAejZ1Rg0cIP3nP/x7JDNfeMlCBkgkKxhUu2qDICZ5U+8BCd7LoH4uoa5F5+LBoQL0IbI5gtcFSBEBQvCpxm+8fCsbyeEt5jLP4SwASifSYIlHvTu6ILOvAw/CI/uGvAhvgK9kxQbJms70HkfhAGA6VWLqyuq/VWD8OCchEQMu5C9x60zXcw1QPs25p6/gYBSj4Gl7CSXN6WJtKPlufxrAOe2zz8+PLF+947WMKZ+n3vENE/c2CgZT2Z+PCNw9rcre0+a0EgTDe8+fwXhKM3/C12TWmkQjmoRNw23oX/ZIyIiTel9U60gv2YyaWSv6fr4NvwJwL/QwM+BbwAAAP//3Xg/qgAAAAZJREFUAwAl5NC3W1ivLgAAAABJRU5ErkJggg==", lint: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAACfklEQVR4nOxXzWsTURCfeW1ps0ZR4lbT0pN68qQoiohVyEcTIn6AIIggCOrBk+AfoF4F8SKe6s2DggebppC0peJB/Kp/gBchmKXdlBzsbojN7jibWAnIbt52l+TSH7vs252Znd++mTdvVkCfIaDPGPQS/lwzJ4SNB0ACQlBjX0z5AD6BboJajXbXm2aVhwMgC4K5uKpcQsSGrIlrCNj5QV/OHSBktKoxVyFSZE0GJfVuIYjv3ir2GQJ4wCzOQdUolIkyE4h1CInAclyNfO2is6TpBjGJh0xiUujm/OoqpUdHcd3LKNRVEFd3PCKgx84YEU410VxkElEISoBahxzG1eh9Vn/y9/b4BpglIhKBCAwR2eADY2r0HsfimTPmmTi5Uvt9GIIQ2HBe4xNs8WJzbDWbrrkmlYT8skC54mXf91K8TWCbgFwhIvBVB1o2Alc2x0MAFTc92b3AN8ZjSrmim9f4ExtqTNEgCIGt1oExVXnZTadnOUCF5CTlU69oJnkIek2ACqkM2GKBp/IKCLzYUwI0M3WW99I33C053dUPGLamO+WhJCHlT+8BVK4D2u8xO//t3/PZ1Akgu8BZNMK3Oth2ChMLa5224cyAiNxlJ0957X2kfDrRcl5IHOFnRZ72CK/jdUArjedL/7V14RCw8DW7NNghL3l6S7PJ2xzzEkt28dkAQbnOmemEbAiOanp9p5tQA/tX/MuFKbBE+4sBn7cbfi5hCFcxW3rnZuvaaFR04xhfPoMkEOnG/k+Xy0DIMYdhaPu/ibnitJedawhGBhQnXhbIAzFbXOSMz/G5xG36nW7OW0ZeQtlfM3JCsFdZ5j8i6eZVikAv0Pft+A8AAAD//6wM1e4AAAAGSURBVAMApOzO2X7lXEgAAAAASUVORK5CYII=", systems: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAC60lEQVR4nNxWzWsTQRR/b7a26bZR6bZCbJX6jVBB8A9QEIsWvCoelN4EQfDkVbzpvYpXETx4ldavi/4BRVDBYguN2DbiJpGWbEzS7DzfbJJ1t8kmu4kS6g92d2bem3m/nXkfI6DLENBlRCKwmsnvy2TyY+3KOyKQzdIulLRclJRU7ajyjgkU7PwR/mjq4fbhqPKOCfwr9IRRMk2Kl7EwQSRrQ6dS5q+4V4dAHqu1EcXE2gZ93bsT063WxlYKq+ncbSS8F0a3AeYwpk8n4mgGKTQ9glTausHG77dpXGFKFqyZZgqBCxORSJn5ddYY5P19JRBmSKBOZSijwGzDSYL2KLkQVLKBbiHgWbVUYljvR8RiSwIqjoXEQ05Hwn4S8rFDRtDkqDH4BiIg9cOakgizyoCG4qokWFHjvYKWDENfqem5Tqhil8NnmYC0yt94fkxqJYiInh291ma5Ms0m+aQ2XpRgsy1jaAjXfQSagZiVr//i/DiUYdxvEZJ44WUSQsC7nktAMeIjOFA7gmpYPXJUUVru5NlzJ0HS+zr35Qil55PH8eLrBdXlv7ecqRXpdQTxRTU0shcMAzfqCCiMGvo3/qgH1kwr5wzWuak4CkFAOsHvBbf7RzKfGOmfbzRle1XD/5KAzwe8ecCb232Q9AFEQP4i/OjrgusHbu3Ymgfclap5IAOVkuoDe/AZdqJ37sIhwtD8uXmaI+Et1MOOaXpneaBqKAltIlQe4F0eczIYqfIq4xARJbu02yHrvMQ1pEp4b80D4YoR0Gckccc5HFvNCiivgkaUnGsAa8q7XIxUzpBcjPq4GJUbTWlaZlU55u16AB2Ad/vZ6Mjg5SB50zBMDA885PvAJSaxBO1hTosN3GymEPqi8T2buyJtfFrturm9Brd2gHMlm6be2GyYK1moKFBg44uebl1ud2uHIkPyUxjjCtsnFXPyUDugYsDuE/piVHnHBJzMpeHBHqIxbxyHlQeh3dvuX0PXfeA3AAAA///X/JjGAAAABklEQVQDAO63Ypmey5c1AAAAAElFTkSuQmCC", plan: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAADpUlEQVR4nOxXWUhUYRQ+596ZaRrbJkcz7UGoyKDFdoIeWjTJUksKqxeJXnzpJYQWlBYp6kGiqHzS6kEKJLdUcgktsCDNLVKpqEhSG819zFHnns6dcbmOM3o1xAIP3Ln/9p3znf+/5/xnBJhlEWCWZY6ARs0is7nHZxAxgpsXAZGA6LqgN2T6LETzFPDhjDvK+KXLTYbtiCjJc+ge1Ld6QBiMBAkjEGEn0PjVRPAGBMrSSpp0b2/9pwnxChE1FLjMuKB6HIEfLX1rkGzRgHSEpwLckXPBRR6tl4BeiigQy+4J8QSb/bw9KuX2yBE0dpGJrL01rFk3Vj3VI+BjAaHGRpBhByEckQg28FmcGDWEAQI/RM5+OfA8LB9XkjOZ0W/A2uvPMN2Qi9/480wVRUob3qrGFsvW4aVMpMHXyyOTm1d/tvdstA1gFG9zNBvxdcChkfsP3OFdE1ByBoj0Mzm2aDIZMlDNBtL5XTbkf7ivyeOdGrxLAsx+RsNTqf//SkS67g+wqOER+FScukE5weFUvkULfymqEhEV79bYqmJixf6RvBMEKARBs6mCCoP2YnBRJ0xTJt0BKtrnCZZ5xWw8Su7bdCZ+jLk8M8hf22awCi+Y4BK3+GdhBsoNDgQYmDoBytm/Dqyacja0S+73Ld0J5g13wRyYfInHjtkXIW5hgvlif5NuDDbvgBflhjwFwcq7I1Qa6xJCVRNY+D11JeWEPGfl77nrb/d8/oqU9lWxjHDYwdACzgN02dGB7Z61cReG8Yu/3N4Kkk3GRvKk/ZgFN666HNb3VG1jpSEOV6gHSIowr7+T5JyA8WDBFX7dk9tif/shz7o4MH5OBENrSRKTX2ZPuiTdBAl2/FoTn6eaQIffSV5MZ/lOCAUt+OChwmxwJ6H5Z9hOitzUddeCvq0U7JEOZAbCfYw9j2H5bwFcB4zLKBhYvKmLvbsFKoRNceIsOG0pSyzlyEgW+ttB29uQIv7+eg7DSlonw6sKQzXS6R9To+je57tiUuOy/JsVEX86EsygKPW73AHlZdHcZl3f2Gq5xkVG5qgCypTH5DmYhij1j8TV0H3tuE4Jo/gngGPoOPfWTqyO6rjgeKIsWMTRgmU8nsAyX2tYYTRih1sCbgzV8/JXaK9HaM90SjYOywwtig+9vPQfh0c1TrixEILXXHRmqyk6lUZRBR6c1srnqmlqschVUBMfUhqX3VlTLLsPs44Eu1LEeManq8EjzLLM/TWbdQJ/AAAA//+jaKWUAAAABklEQVQDAAX9hW7QXluOAAAAAElFTkSuQmCC", approve: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAEqElEQVR4nMRXXWgcVRQ+Z/Yvu9M2S7LZNmsjJCpWH1JUWtEgbdRNStKoRaxIQQyYx6LVIiL45FOhahFfFKr4Q8D4ooa1SZs2rUZBo9Q3S4tCqdlssuu2Sfc3mZnTc3dmt7M72d/S5oNl7p4593zfvffce+5IsM6QYJ1hhwZARPZ4PL0lq9EW8d8lYaSlxR1BRAXqBNbq+N8ytUqZ9AFCbQgBe9lkK3FRgOAMSTi+weEebW7GeC1xqwrg0ToiseTrGsA7TOyFGkBAVxGk99p97o95VlahUQELicRmNY0hbj5iCv83EU5z1wsS0r8cAFXCTkR6gN/xzOA2U4hZcHkGApswVreAcCy7jUg5yQ4dxqhOOwgO+/0b/oIKmFtMPsRiPuDQuw3TZTvZgn5/06WaBYSXyUfZ1Hl+uZUI0mw6eJdfPg51IBxNjnDfjxChiQCuyA7Pdq8Xr1YVwGvuCkdT09zxMe64wg49gTb5D2gA87HkDo1ghmM4WcwvgTZPb2lOWM6B+WjyDUGuq8PhRskF2n3yrIiRi4XQw8n8WqlP0QxEiGQtlpxjczP//Y7J90EDoOndXki7HThwIir+83KIRB7g6Y3ZQe70+zGR9y2aAfo/+YJBrtoctsPQAOjEnm5IuS4CaVfoZDCQM6L9Tf2JPkVKFg2qWICGzxitXzd7m/6Beskn+u8Fjaa42cbb5jo4VnOHUcDnusD59FvOScOh8gIQdhrPENRLPtnXASqdyZEDZVjAIPaezZiI9JgGh8luBODznRMioPtIl6AOMLkfVuEs9+xgYpWf+3Bo8nezDxJeNJp3Cy6LgGg02wlGUpIEC0UEof79FAq+xFvJum1Fwil4ite3yxjhMA5OTlj8EPMxMXIts9UiQJGwUFxQudnmpLqfH9+w6yiE+j4xi6DxIQ+knIKsWzfAISb/CqrArqDTIsBjdxZGjTbyF7z3THBGgz6diCN5ETT2oBOk7DgbH9XJtSO4d/JYOVIN9NKdI5VcEYsAcUyKk0+PRd0FMcj0LrUPRGHJi/ix/1OQO8b4z5OG2+e499TbUAFIsN1oKq2tuGwRoI9CJ+ERBos6B6eWwKkG+cWfhulV/j1r9PkBkptGoBqQjJg0YzYXCeBjcyz3RNixcC1zj0WES3sK8jOhk8+AnH0R93+rQgWIygpGSedaMFZWQJPd/QVHXeKmTV1Vj5YGKswEp6ZIQVATA+a9XhakHNX1UhxbPV8WxSz1nYsl3uI9e8R4fYAr2CjcAuYXE8O8BT8z4h3ieMcqChBXMC6jp/nVE5wLYnSP813gPDRCHkvt1DT6iZfUJU4Mro5BXoKi5bKUY1GvZaf8nLhEiMsE327OzcVTPVAveTS9i0ibEuQilschP19KvqYAAXGjRbT3iY4saaM448PRxPt8gnVBFSwuZu5j3w8JtCnRV8Rwgu3ptW5DuQFXCha5Tn4tk+KEg4dvWulnHtVxINtls69GWhfP1iti6UzmWWzyDLZvxGg5jpqu5fOx9EEe0bt3/FpuxtIStSRX0i+zEPFhsgvW+DBh4nNcyb6Xne6vy015wwLMyH+arRC1806hO/Jpdruw7l/HNwAAAP//ImrIHwAAAAZJREFUAwC5VekO1GvjhwAAAABJRU5ErkJggg==", blockout: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAEXElEQVR4nNRXXUxbdRQ/595S2ttNCC0InWHiMpBAYgxq4gy6xDeBBz9ijJGoyXiYoiFuRMUx6nCoQZywGU30wZBpMidqJvVpD+qa8OAWH1jCFNfMIYW1QAdy+33v8dx+QIf024Xsl7S999zz8bv///mfcyrAFkOALUZBBP5eIfPyMpVBAciLABEZ5jxyrxDwXZGDvr9cbvmQJoM8gLkocxCcW5Sf458BNrzjhmcAMwjCm1UWw1eISNn6zJqAy+1vBlSP8WXTWkyCUUDiVcT2JNULQNhlrZAc2fjNSGDO67+TwuoQaz6xLqWfAYv2Wy3FU9rdNe/qPUoEhtndI+sq8I2gF1+vLDU48yKwuEi3BVW5jwA7WUkf93pJAOyuLDeNb2Yz75HbFKBBBKyLcYAQf4/owXSkvBz/yYrAyI9UfHdFoKehWnmZ99Ici0sLJAhvW83GT1kWgTTgPNG5PP79AGpfsv3kjHhi4rLhXdvTGEpLoPszxTl1Vai5b7cCj+8JRSwlcMwoGo+WleEy5ACvl0r9EbnPvSx0fj+h153/Q4SGavXP9zvE3cl6uo2GigK3a7/np0X4ddoYJRkMQc54dhhUMWIKE66/paqSdaPef1bg6rzs/OWirmbMoQ+EFYidbYJF1rQZL8Enp0+jAmmw10Y6SYGXBILDbBPdgiIdBZ96KFzc3BhxVleadqUlwEXFydKapRX86I0vjCqLOiGehEQwxaWr234E7ZsFbz1MbaDCINvXxUUhtjk+2OEXSyXq4hdxWituJJCyEpq3Q3C8Hw+QCPXs5NsoW4R6LjHjrb10tq2XGhK6LT3U2NJLDg5wJin4WESEOvs7eLBEgpSbqIMMsNtQO8dPcoBmXi4+63Avfx5VCSZbD9HnUR8ILyb0+ehdQBW6xo9iVoUoI4E1Iv14jt03tfZCO6/IAK/GDhZ3wHrkGU64Hns/fMlrlXUpzrEZIfG2jAo6qOUIHyQ9eG+VZUzyZC7B8yAQww829JEKpxL3fCy+/smGAcgDWW9BOggFzBW39kR0swhEk4hQ3TN/PXAXFAitnSOoDyb7Tk8AaSJ+0ayGld9dntWhpSUqgRyhtXPNliLqtOYrLnZkJFBlMb1AiK/wuOOFaJLia9zVLs8u+Dq51YqQAdF27Pa9GlC4pLOt5oN9Xee60VlVLu3LSEDr9zss0gmjaKphdx9qQ4XW15Ho+NyCPMnDaEuq4NpA4lqQL/IqDms28YFkyCCYdvKLfbzZLJEyCbX+by3fdkAsEush3guYXj07HZ/1rJ59uEFZy4+9jcquWbfs4M51JjENsc2YoBPq2MdBsxlXUsXJaSjlxBzGWC+AK9cEGjhliNq/9UwAdlaoCdWchtKsj6G1wnjOapGaeOJ+nldhdiN5bSwHFNqrLNL92QbPiYAGbd6vsmwbRYtUWyKpAwJT0D7bjWo/k6u1Wownc/lPEPUJBWDku9ADUjGE9z2m/w3yREEE/g9seSn+FwAA//9sTRTmAAAABklEQVQDAAtptiSo+fEvAAAAAElFTkSuQmCC" };
+const STORE = "gamewright.planner.v1";
+const $ = id => document.getElementById(id);
+const h = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const r2 = v => Math.round(v * 100) / 100;
+const fmt = v => (Math.round(v * 10) / 10).toString();
+
+// ------------------------------------------------------------------ state
+const S = { md: SAMPLE, levelId: "", overrides: {}, approved: {}, metrics: {}, snap: 0.5, selected: null, engine: "", installed: [] };
+let spec, level, plan, view = null, frozen = null, armed = false;
+try { const saved = JSON.parse(localStorage.getItem(STORE) || "null"); if (saved && typeof saved.md === "string") Object.assign(S, saved, { selected: null }); } catch (e) {}
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ md: S.md, levelId: S.levelId, overrides: S.overrides, approved: S.approved, metrics: S.metrics, snap: S.snap, engine: S.engine, installed: S.installed })); } catch (e) {} };
+
+function compute() {
+  spec = GW.read(S.md, "Untitled");
+  spec.flags = GW.lint(spec);
+  level = spec.levels.find(l => l.id === S.levelId) || spec.levels[0] || null;
+  S.levelId = level ? level.id : "";
+  plan = level ? GW.planLevel(spec, level, S.metrics, S.overrides[level.id]) : null;
+  if (plan) plan.approved = !!S.approved[level.id];
+  if (S.selected && !(plan && plan.rooms.some(r => r.id === S.selected))) S.selected = null;
+  const engine = S.engine || (/unreal|\bue\s?\d/i.test(spec.preferences.engine || "") ? "unreal" : "unity");
+  const sug = GW.suggest(spec.needs, S.installed, engine, ["atpc"]);
+  const pref = Object.fromEntries(Object.entries(spec.preferences).map(([k, v]) => [k, v.toLowerCase()]));
+  const pick = (kind, wanted) => {
+    for (const r of sug[kind] || []) if (wanted && (r.name.toLowerCase().includes(wanted) || wanted.replace(/ /g, "_") === r.id)) return r.id;
+    return (sug[kind] || [])[0] ? sug[kind][0].id : "";
+  };
+  const ai = pick("ai", pref.ai || "");
+  spec.systems = { engine, controller: pick("controller", pref.controller || ""), ai: ai ? [ai] : [], frameworks: [], suggestions: sug };
+}
+
+/** Anything that changes the plan sends an approved plan back to draft. */
+function edited(msg) {
+  if (level && S.approved[level.id]) { S.approved[level.id] = false; toast(msg || "Plan changed, so it is back to draft. Approve it again when ready."); }
+  armed = false;
+}
+
+// ------------------------------------------------------------------ plan SVG
+const MAP_MAX_H = () => Math.max(320, window.innerHeight * 0.68);
+function computeView(p, svgEl, maxH) {
+  const floors = [...new Set(p.rooms.map(r => r.floor))].sort((a, b) => a - b);
+  const panels = []; let ox = 0;
+  for (const fl of floors) {
+    const rs = p.rooms.filter(r => r.floor === fl), cs = p.corridors.filter(c => c.floor === fl);
+    const xs = rs.map(r => r.x).concat(cs.flatMap(c => c.points.map(q => q[0])));
+    const ys = rs.map(r => r.y).concat(cs.flatMap(c => c.points.map(q => q[1])));
+    const xe = rs.map(r => r.x + r.w).concat(xs), ye = rs.map(r => r.y + r.d).concat(ys);
+    const x0 = Math.min(...xs) - 4, y0 = Math.min(...ys) - 4, x1 = Math.max(...xe) + 4, y1 = Math.max(...ye) + 4;
+    panels.push({ fl, x0, y0, x1, y1, ox });
+    ox += (x1 - x0) + 6;
+  }
+  const W = ox - 6, H0 = Math.max(...panels.map(q => q.y1 - q.y0));
+  const hostW = (svgEl.parentElement.clientWidth || 900);
+  const s = Math.min(hostW / W, maxH / H0);
+  return { panels, W, H: H0 + 26 / s, s };
+}
+
+function mapSvg(p, v) {
+  const s = v.s, px = n => n / s, o = [];
+  const zones = [...new Set(p.rooms.filter(r => r.music).map(r => r.music))].sort();
+  const zcol = Object.fromEntries(zones.map((z, i) => [z, GW.ZONE_COLOURS[i % GW.ZONE_COLOURS.length]]));
+  const objIn = {};
+  for (const [n, rid] of p.objectives) (objIn[rid] = objIn[rid] || []).push(n);
+  const bad = new Set();
+  p.rooms.forEach((a, i) => p.rooms.slice(i + 1).forEach(b => { if (a.floor === b.floor && GW.overlaps(a, b)) { bad.add(a.id); bad.add(b.id); } }));
+  const byId = Object.fromEntries(p.rooms.map(r => [r.id, r]));
+  for (const pn of v.panels) {
+    const tx = pn.ox - pn.x0, ty = -pn.y0, pw = pn.x1 - pn.x0, ph = pn.y1 - pn.y0;
+    o.push(`<g transform="translate(${tx} ${ty})">`);
+    o.push(`<rect x="${pn.x0}" y="${pn.y0}" width="${pw}" height="${ph}" fill="var(--panel)" stroke="var(--line)" vector-effect="non-scaling-stroke"/>`);
+    if (s >= 4) {
+      for (let gx = Math.ceil(pn.x0); gx <= pn.x1; gx++) { const maj = gx % 10 === 0; o.push(`<line x1="${gx}" x2="${gx}" y1="${pn.y0}" y2="${pn.y1}" stroke="${maj ? "var(--grid-major)" : "var(--grid)"}" stroke-width="${maj ? 1 : .6}" vector-effect="non-scaling-stroke"/>`); }
+      for (let gy = Math.ceil(pn.y0); gy <= pn.y1; gy++) { const maj = gy % 10 === 0; o.push(`<line y1="${gy}" y2="${gy}" x1="${pn.x0}" x2="${pn.x1}" stroke="${maj ? "var(--grid-major)" : "var(--grid)"}" stroke-width="${maj ? 1 : .6}" vector-effect="non-scaling-stroke"/>`); }
+    }
+    for (const c of p.corridors.filter(c => c.floor === pn.fl))
+      o.push(`<polyline points="${c.points.map(q => q.join(",")).join(" ")}" fill="none" stroke="var(--corridor)" stroke-width="${c.width}" stroke-linejoin="round" stroke-linecap="square"/>`);
+    for (const r of p.rooms.filter(r => r.floor === pn.fl)) {
+      const sel = r.id === S.selected, start = r.tags.includes("start"), goal = r.tags.includes("goal");
+      const stroke = bad.has(r.id) ? "var(--err)" : sel ? "var(--accent)" : start ? "var(--ok)" : goal ? "var(--err)" : "#7D88A6";
+      const sw = sel ? 3 : (start || goal || bad.has(r.id)) ? 2.2 : 1;
+      const fill = r.music ? zcol[r.music] : "var(--room)";
+      const wpx = r.w * s, dpx = r.d * s;
+      let fs = Math.min(13, Math.max(9, wpx / (r.name.length * 0.62)));
+      let name = r.name;
+      const maxChars = Math.floor((wpx - 8) / (fs * 0.6));
+      if (name.length > maxChars) name = maxChars > 3 ? name.slice(0, maxChars - 1) + "…" : "";
+      o.push(`<g class="room" data-room="${h(r.id)}" tabindex="0" role="button" aria-pressed="${sel}" aria-label="${h(r.name)}, ${fmt(r.w)} by ${fmt(r.d)} metres">`);
+      o.push(`<rect class="box" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.d}" rx="${px(2)}" fill="${fill}" fill-opacity="${r.music ? .62 : 1}" stroke="${stroke}" stroke-width="${sw}" vector-effect="non-scaling-stroke"${bad.has(r.id) ? ` stroke-dasharray="${px(5)} ${px(3)}"` : ""}/>`);
+      if (name) o.push(`<text x="${GW.cx(r)}" y="${GW.cy(r) - (dpx > 34 ? px(2) : -px(fs * .35))}" fill="#F1F4FA" font-size="${px(fs)}" font-weight="600" text-anchor="middle" font-family="Inter, Segoe UI, sans-serif" pointer-events="none">${h(name)}</text>`);
+      if (dpx > 34 && wpx > 70) o.push(`<text x="${GW.cx(r)}" y="${GW.cy(r) + px(fs)}" fill="#B9C2D8" font-size="${px(fs * .82)}" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" pointer-events="none">${fmt(r.w)}×${fmt(r.d)} · h${fmt(r.height)}</text>`);
+      (objIn[r.id] || []).forEach((n, k) => {
+        const bx = r.x + px(12 + k * 20), by = r.y + px(12);
+        o.push(`<circle cx="${bx}" cy="${by}" r="${px(8.5)}" fill="#F58C33" pointer-events="none"/><text x="${bx}" y="${by + px(3.6)}" fill="#111" font-size="${px(10)}" font-weight="700" text-anchor="middle" font-family="Inter, sans-serif" pointer-events="none">${n}</text>`);
+      });
+      if ((start || goal) && dpx > 26) o.push(`<text x="${r.x + r.w - px(5)}" y="${r.y + r.d - px(5)}" fill="${start ? "var(--ok)" : "var(--err)"}" font-size="${px(10)}" font-weight="700" letter-spacing="${px(.8)}" text-anchor="end" font-family="Inter, sans-serif" pointer-events="none">${start ? "START" : "GOAL"}</text>`);
+      if (r.moved) o.push(`<circle cx="${r.x + r.w - px(7)}" cy="${r.y + px(7)}" r="${px(3)}" fill="var(--amber)" pointer-events="none"><title>Moved by hand</title></circle>`);
+      o.push(`</g>`);
+    }
+    const pts = p.path.map(id => byId[id]).filter(r => r && r.floor === pn.fl).map(r => GW.cx(r) + "," + GW.cy(r));
+    if (pts.length > 1) o.push(`<polyline points="${pts.join(" ")}" fill="none" stroke="var(--path)" stroke-width="2.5" stroke-dasharray="${px(7)} ${px(5)}" stroke-linejoin="round" vector-effect="non-scaling-stroke" pointer-events="none"/>`);
+    for (const pair of p.stairs) for (const rid of pair) {
+      const r = byId[rid];
+      if (r && r.floor === pn.fl) o.push(`<text x="${r.x + px(5)}" y="${r.y + r.d - px(5)}" fill="var(--warn)" font-size="${px(11)}" font-weight="700" font-family="Inter, sans-serif" pointer-events="none">⇅ stairs</text>`);
+    }
+    o.push(`<text x="${pn.x0 + px(2)}" y="${pn.y1 + px(17)}" fill="var(--muted)" font-size="${px(12)}" font-family="Inter, sans-serif">Floor ${pn.fl}</text>`);
+    if (pw > 14) o.push(`<line x1="${pn.x1 - 10}" x2="${pn.x1}" y1="${pn.y1 + px(12)}" y2="${pn.y1 + px(12)}" stroke="var(--fg)" stroke-width="2" vector-effect="non-scaling-stroke"/><text x="${pn.x1 - 10 - px(6)}" y="${pn.y1 + px(16)}" fill="var(--fg)" font-size="${px(11)}" text-anchor="end" font-family="JetBrains Mono, monospace">10 m</text>`);
+    o.push(`</g>`);
+  }
+  return { body: o.join(""), zones, zcol };
+}
+
+function renderMap() {
+  const svg = $("map");
+  if (!plan || !plan.rooms.length) {
+    svg.setAttribute("viewBox", "0 0 600 140");
+    svg.innerHTML = `<text x="300" y="70" fill="var(--muted)" font-size="15" text-anchor="middle" font-family="Inter, sans-serif">${spec.levels.length ? "This level has no rooms yet." : "No level found. Add “### Level: Name” under “## Levels”."}</text>`;
+    $("zoneLegend").innerHTML = "";
+    return;
+  }
+  view = frozen || computeView(plan, svg, MAP_MAX_H());
+  svg.setAttribute("viewBox", `0 0 ${view.W} ${view.H}`);
+  svg.style.maxHeight = (view.H * view.s) + "px";
+  const { body, zones, zcol } = mapSvg(plan, view);
+  svg.innerHTML = body;
+  $("zoneLegend").innerHTML = zones.map(z => `<span><i style="background:${zcol[z]}"></i>Music: ${h(z)}</span>`).join("");
+  if (S.focusRoom) { const g = svg.querySelector(`[data-room="${CSS.escape(S.focusRoom)}"]`); if (g) g.focus({ preventScroll: true }); S.focusRoom = null; }
+}
+
+function renderElevation() {
+  const svg = $("elev");
+  if (!plan || !plan.rooms.length) { svg.setAttribute("viewBox", "0 0 600 60"); svg.innerHTML = ""; return; }
+  const fh = 3.6, m = plan.metrics, R = plan.rooms;
+  const x0 = Math.min(...R.map(r => r.x)) - 2, x1 = Math.max(...R.map(r => r.x + r.w)) + 2;
+  const top = Math.max(...R.map(r => r.floor * fh + r.height)) + 1, bot = Math.min(...R.map(r => r.floor * fh)) - 1;
+  const W = x1 - x0, H = top - bot;
+  const hostW = svg.clientWidth || svg.parentElement.clientWidth || 800;
+  const s = Math.min(hostW / W, 300 / H), px = n => n / s;
+  const Y = z => top - z, o = [];
+  svg.setAttribute("viewBox", `${x0} 0 ${W} ${H + px(8)}`);
+  svg.style.maxHeight = ((H + px(8)) * s) + "px";
+  const floors = [...new Set(R.map(r => r.floor))].sort((a, b) => a - b);
+  for (const fl of floors) {
+    o.push(`<line x1="${x0}" x2="${x1}" y1="${Y(fl * fh)}" y2="${Y(fl * fh)}" stroke="${fl === 0 ? "#56618A" : "var(--grid-major)"}" stroke-width="1" ${fl ? `stroke-dasharray="${px(4)} ${px(4)}"` : ""} vector-effect="non-scaling-stroke"/>`);
+    o.push(`<text x="${x0 + px(4)}" y="${Y(fl * fh) - px(4)}" fill="var(--faint)" font-size="${px(10)}" font-family="JetBrains Mono, monospace">F${fl} ${fl * fh >= 0 ? "+" : ""}${(fl * fh).toFixed(1)} m</text>`);
+  }
+  for (const r of [...R].sort((a, b) => a.floor - b.floor)) {
+    const z = r.floor * fh, sel = r.id === S.selected, low = r.height < m.min_height;
+    o.push(`<rect x="${r.x}" y="${Y(z + r.height)}" width="${r.w}" height="${r.height}" fill="${sel ? "rgba(76,125,255,.28)" : "var(--room)"}" fill-opacity=".85" stroke="${low ? "var(--err)" : sel ? "var(--accent)" : "#7D88A6"}" stroke-width="${sel ? 2 : 1}" vector-effect="non-scaling-stroke"/>`);
+    if (r.w * s > 40) o.push(`<text x="${GW.cx(r)}" y="${Y(z + r.height / 2) + px(4)}" fill="var(--fg)" font-size="${px(11)}" text-anchor="middle" font-family="Inter, sans-serif">${h(r.w * s > r.name.length * 6.5 ? r.name : r.name.slice(0, Math.max(3, Math.floor(r.w * s / 6.5) - 1)) + "…")}</text>`);
+    if (r.w * s > 34) o.push(`<text x="${r.x + px(3)}" y="${Y(z + r.height) + px(11)}" fill="var(--faint)" font-size="${px(9.5)}" font-family="JetBrains Mono, monospace">${fmt(r.height)} m</text>`);
+  }
+  const cx0 = x0 + 1;
+  o.push(`<rect x="${cx0}" y="${Y(m.capsule_h)}" width="${m.capsule_d}" height="${m.capsule_h}" rx="${m.capsule_d / 2}" fill="none" stroke="var(--path)" stroke-dasharray="${px(3)} ${px(2)}" vector-effect="non-scaling-stroke"/>`);
+  o.push(`<text x="${cx0}" y="${Y(m.capsule_h) - px(4)}" fill="var(--path)" font-size="${px(10)}" font-family="Inter, sans-serif">capsule ${m.capsule_h} m</text>`);
+  svg.innerHTML = o.join("");
+}
+
+// ------------------------------------------------------------------ panels
+const sevOrder = { error: 0, warn: 1, info: 2 };
+const tally = list => {
+  const n = s => list.filter(i => i.severity === s).length, e = n("error"), w = n("warn"), i = n("info");
+  return (e ? `<span class="pill err">${e} error${e > 1 ? "s" : ""}</span>` : "") + (w ? `<span class="pill warn">${w} warning${w > 1 ? "s" : ""}</span>` : "") +
+    (i ? `<span class="pill">${i} note${i > 1 ? "s" : ""}</span>` : "") + (!e && !w && !i ? `<span class="pill ok">clean</span>` : "");
+};
+const roomByName = name => plan && plan.rooms.find(r => r.name.toLowerCase() === name.toLowerCase());
+
+function renderGddPanel() {
+  const rooms = spec.levels.reduce((a, l) => a + l.rooms.length, 0), objs = spec.missions.reduce((a, m) => a + m.objectives.length, 0);
+  $("parsed").innerHTML = [["title", spec.title], ["levels", spec.levels.length], ["rooms", rooms], ["missions", spec.missions.length], ["objectives", objs], ["cutscenes", spec.cutscenes.length]]
+    .map(([k, v]) => `<span>${k} <b>${h(v)}</b></span>`).join("");
+  $("lintTally").innerHTML = tally(spec.flags);
+  const items = [...spec.flags].sort((a, b) => sevOrder[a.severity] - sevOrder[b.severity]);
+  $("lint").innerHTML = items.length ? items.map(f => {
+    const rm = f.where.startsWith("Room ") ? roomByName(f.where.slice(5)) : null;
+    return `<li data-sev="${f.severity}"${rm ? ` class="link" data-room="${h(rm.id)}" title="Show ${h(rm.name)} on the plan"` : ""}><div><span class="where">${h(f.where)}</span>${h(f.message)}</div></li>`;
+  }).join("") : `<li class="empty">Nothing missing. The GDD has what the planner needs.</li>`;
+}
+
+function renderSide() {
+  const has = !!(plan && plan.rooms.length);
+  const checks = has ? [...plan.checks].filter(c => c.check !== "pacing").sort((a, b) => sevOrder[a.severity] - sevOrder[b.severity]) : [];
+  const errs = checks.filter(c => c.severity === "error").length;
+  const badge = $("stateBadge");
+  badge.className = "badge " + (plan && plan.approved ? "approved" : "draft");
+  badge.textContent = plan && plan.approved ? "Approved" : "Draft";
+  $("checkTally").innerHTML = has ? tally(checks) : "";
+  $("stLen").textContent = has ? Math.round(plan.length_m) : "–";
+  $("stTime").textContent = has ? (plan.time_s >= 60 ? Math.floor(plan.time_s / 60) + "m " + String(Math.round(plan.time_s % 60)).padStart(2, "0") + "s" : Math.round(plan.time_s) + " s") : "–";
+  $("stRooms").textContent = has ? plan.path.length : "–";
+  const ap = $("btnApprove");
+  ap.disabled = !has;
+  ap.className = "btn " + (plan && plan.approved ? "done" : armed ? "armed" : "primary");
+  ap.textContent = plan && plan.approved ? "Approved · revoke" : armed ? `Approve with ${errs} error${errs > 1 ? "s" : ""}?` : "Approve plan";
+  $("btnCopyPlan").disabled = !has;
+  $("fileHint").innerHTML = has ? `Save as <code>${h(level.id)}.plan.json</code> in your GameWright output folder. Unity and Unreal Blockout read approved plans from there.` : "";
+  $("checks").innerHTML = has ? (checks.length ? checks.map(c => `<li data-sev="${c.severity}"><div><span class="where">${h(c.check)}</span>${h(c.message)}</div></li>`).join("")
+    : `<li class="empty">All gameplay checks pass.</li>`) : "";
+
+  // critical path + objectives
+  const byId = plan ? Object.fromEntries(plan.rooms.map(r => [r.id, r])) : {};
+  $("route").innerHTML = has ? plan.path.map((id, i) => (i ? `<span class="arr">→</span>` : "") + `<button type="button" data-room="${h(id)}">${h(byId[id] ? byId[id].name : id)}</button>`).join("") : `<span class="hint">No plan yet.</span>`;
+  $("objs").innerHTML = has ? plan.objectives.map(([n, rid, text]) => `<li><span class="n">${n}</span><div>${h(text)}<div class="rm${rid ? "" : " none"}">${rid ? "in " + h(byId[rid] ? byId[rid].name : rid) : "Not tied to a room: place its trigger by hand"}</div></div></li>`).join("")
+    : "";
+
+  renderInspector();
+  renderMetrics();
+  renderSystems();
+}
+
+function renderInspector() {
+  const body = $("inspBody"), r = plan && S.selected ? plan.rooms.find(x => x.id === S.selected) : null;
+  $("btnDeselect").hidden = !r;
+  if (!r) { body.innerHTML = `<p class="hint" style="margin:0">Select a room on the plan to see its size, links and position.</p>`; return; }
+  const src = level.rooms.find(x => x.id === r.id);
+  const tags = r.tags.filter(t => t !== "size_missing");
+  body.innerHTML = `
+    <div style="font:600 16px/1.3 var(--font-display);margin-bottom:10px">${h(r.name)}</div>
+    <dl class="kv">
+      <dt>Size</dt><dd class="num">${fmt(r.w)} × ${fmt(r.d)} m${src.tags.includes("size_missing") ? ` <span class="pill warn">default</span>` : ""}</dd>
+      <dt>Height</dt><dd class="num">${fmt(r.height)} m</dd>
+      <dt>Floor</dt><dd class="num">${r.floor}</dd>
+      <dt>Kind</dt><dd>${h(r.kind)}</dd>
+      ${tags.length ? `<dt>Tags</dt><dd class="chips">${tags.map(t => `<span class="pill accent">${h(t)}</span>`).join("")}</dd>` : ""}
+      ${r.music ? `<dt>Music</dt><dd>${h(r.music)}</dd>` : ""}
+      <dt>Links</dt><dd class="route">${src.connects.length ? src.connects.map(c => { const t = plan.rooms.find(x => x.id === c); return t ? `<button type="button" data-room="${h(c)}">${h(t.name)}</button>` : `<span class="pill err">${h(c)}?</span>`; }).join("") : `<span class="hint">none</span>`}</dd>
+    </dl>
+    <div class="xy">
+      <label for="inX">X (m)<input type="number" id="inX" step="${S.snap}" value="${r2(r.x)}"></label>
+      <label for="inY">Y (m)<input type="number" id="inY" step="${S.snap}" value="${r2(r.y)}"></label>
+      <button class="btn sm" id="btnResetRoom" type="button" ${r.moved ? "" : "disabled"}>Reset</button>
+    </div>
+    <p class="hint" style="margin:10px 0 0">Size, height and links come from the GDD text; edit it there. Position is yours to adjust.</p>`;
+  const setXY = () => {
+    const x = parseFloat($("inX").value), y = parseFloat($("inY").value);
+    if (!isFinite(x) || !isFinite(y)) return;
+    moveRoom(r.id, x, y); commit();
+  };
+  $("inX").addEventListener("change", setXY); $("inY").addEventListener("change", setXY);
+  $("btnResetRoom").addEventListener("click", () => {
+    const o = S.overrides[level.id]; if (o) delete o[r.id];
+    edited(); commit(); toast(r.name + " is back at its auto-layout position.");
+  });
+}
+
+const METRIC_FIELDS = [["capsule_d", "Capsule diameter (m)"], ["capsule_h", "Capsule height (m)"], ["corridor_w", "Corridor width (m)"], ["corridor_len", "Corridor length (m)"],
+  ["door_w", "Door width (m)"], ["min_room", "Min room width (m)"], ["min_height", "Min ceiling (m)"], ["walk_speed", "Walk speed (m/s)"]];
+function renderMetrics() {
+  const host = $("metrics");
+  if (host.childElementCount) { for (const [k] of METRIC_FIELDS) { const el = $("m_" + k); if (document.activeElement !== el) el.value = plan ? plan.metrics[k] : GW.DEFAULT_METRICS[k]; } return; }
+  host.innerHTML = METRIC_FIELDS.map(([k, label]) => `<label for="m_${k}">${label}<input type="number" id="m_${k}" data-k="${k}" step="0.05" min="0"></label>`).join("");
+  host.addEventListener("change", e => {
+    const k = e.target.dataset.k, v = parseFloat(e.target.value);
+    if (!k || !isFinite(v) || v <= 0) return;
+    S.metrics[k] = v; edited(); commit();
+  });
+  renderMetrics();
+}
+
+function renderSystems() {
+  const sys = spec.systems, sug = sys.suggestions, needs = Object.entries(spec.needs).sort((a, b) => b[1] - a[1]);
+  const pref = spec.preferences;
+  const list = (kind, title) => {
+    const rows = (sug[kind] || []).slice(0, 4);
+    const picked = kind === "controller" ? sys.controller : kind === "ai" ? sys.ai[0] : "";
+    return `<h3>${title}</h3>` + (rows.length ? `<ul>${rows.map(r => `<li class="${r.id === picked ? "picked" : ""}">
+      <input type="checkbox" id="inst_${r.id}" data-sys="${r.id}" ${S.installed.includes(r.id) ? "checked" : ""} aria-label="${h(r.name)} is installed">
+      <div><div class="nm">${h(r.name)} ${r.id === picked ? `<span class="pill accent">pick</span>` : ""}</div><div class="why">${h(r.why)}</div>${r.gaps.length ? `<div class="gaps">gaps: ${h(r.gaps.join(", ").replace(/_/g, " "))}</div>` : ""}</div></li>`).join("")}</ul>`
+      : `<p class="hint" style="margin:0">Nothing in the catalog matches this GDD.</p>`);
+  };
+  $("systems").innerHTML = `
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+      <div class="seg" role="group" aria-label="Engine">${["unity", "unreal"].map(e => `<button type="button" data-engine="${e}" aria-pressed="${sys.engine === e}">${e === "unity" ? "Unity" : "Unreal"}</button>`).join("")}</div>
+      <span class="hint">${pref.controller || pref.ai ? "Overview asks for " + h([pref.controller, pref.ai].filter(Boolean).join(" + ")) : "No controller/AI named in Overview"}</span>
+    </div>
+    <div class="chips" style="margin-bottom:12px">${needs.map(([k, n]) => `<span class="pill">${h(k.replace(/_/g, " "))} <span class="num">${n}</span></span>`).join("") || `<span class="hint">No needs detected in the GDD text.</span>`}</div>
+    ${list("controller", "Controller")}${list("ai", "AI")}${list("framework", "Framework")}
+    <p class="hint" style="margin:12px 0 0">Tick what your project has installed. The CLI and engine plugins scan the project for you.</p>`;
+}
+
+function renderRail() {
+  const lintErr = spec.flags.some(f => f.severity === "error"), lintWarn = spec.flags.some(f => f.severity === "warn");
+  const planErr = plan && plan.checks.some(c => c.severity === "error");
+  const approved = plan && plan.approved;
+  const st = [
+    ["GDD", "gdd", spec.levels.length ? "ok" : "err"],
+    ["Lint", "lint", lintErr ? "err" : lintWarn ? "warn" : "ok"],
+    ["Systems", "systems", spec.systems.controller ? "ok" : "warn"],
+    ["2D plan", "plan", !plan ? "" : planErr ? "err" : approved ? "ok" : "now"],
+    ["Approve", "approve", approved ? "ok" : ""],
+  ];
+  $("rail").innerHTML = st.map(([l, ic, s]) => `<li data-s="${s}"><span class="dot"></span><img src="${ICON[ic]}" alt=""><span class="lbl">${l}</span></li>`).join("") +
+    `<li class="sep" aria-hidden="true"></li><li class="engine"><span class="tag">In engine</span><span class="lbl">Blockout · Dress · Wire · Validate</span></li>`;
+}
+
+function renderHeader() {
+  $("planTitle").textContent = level ? level.name : "No level";
+  const floors = plan ? new Set(plan.rooms.map(r => r.floor)).size : 0;
+  $("planSub").textContent = [spec.title, level && level.setting, plan && plan.rooms.length ? `${plan.rooms.length} rooms · ${floors} floor${floors > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ");
+  const sel = $("levelSel");
+  sel.innerHTML = spec.levels.map(l => `<option value="${h(l.id)}"${l.id === S.levelId ? " selected" : ""}>${h(l.name)}</option>`).join("");
+  $("levelField").hidden = spec.levels.length < 2;
+  $("snapSel").value = String(S.snap);
+}
+
+function renderAll() { renderRail(); renderHeader(); renderMap(); renderElevation(); renderGddPanel(); renderSide(); }
+function commit() { compute(); renderAll(); save(); }
+function refreshPlanOnly() {
+  plan = GW.planLevel(spec, level, S.metrics, S.overrides[level.id]);
+  plan.approved = !!S.approved[level.id];
+  renderMap(); renderElevation();
+}
+
+// ------------------------------------------------------------------ interaction
+const snapV = v => Math.round(v / S.snap) * S.snap;
+function moveRoom(id, x, y) {
+  const o = S.overrides[level.id] = S.overrides[level.id] || {};
+  o[id] = { x: r2(x), y: r2(y) };
+}
+function select(id, focus) {
+  S.selected = id;
+  if (focus) S.focusRoom = id;
+  renderMap(); renderElevation(); renderInspector();
+}
+
+const map = $("map");
+let drag = null, raf = 0;
+const toSvg = e => { const pt = map.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(map.getScreenCTM().inverse()); };
+map.addEventListener("pointerdown", e => {
+  const g = e.target.closest(".room"); if (!g || e.button !== 0) return;
+  const id = g.dataset.room, r = plan.rooms.find(x => x.id === id);
+  frozen = view;
+  drag = { id, start: toSvg(e), ox: r.x, oy: r.y, moved: false, pid: e.pointerId };
+  map.setPointerCapture(e.pointerId);
+  if (S.selected !== id) { S.selected = id; S.focusRoom = id; renderMap(); renderInspector(); renderElevation(); }
+  e.preventDefault();
+});
+map.addEventListener("pointermove", e => {
+  if (!drag || e.pointerId !== drag.pid) return;
+  const p = toSvg(e), nx = snapV(drag.ox + p.x - drag.start.x), ny = snapV(drag.oy + p.y - drag.start.y);
+  const cur = (S.overrides[level.id] || {})[drag.id];
+  if (!drag.moved && Math.abs(nx - drag.ox) < 1e-9 && Math.abs(ny - drag.oy) < 1e-9) return;
+  if (cur && cur.x === r2(nx) && cur.y === r2(ny)) return;
+  if (!drag.moved) { drag.moved = true; map.classList.add("dragging"); }
+  moveRoom(drag.id, nx, ny);
+  cancelAnimationFrame(raf);
+  raf = requestAnimationFrame(refreshPlanOnly);
+});
+const endDrag = e => {
+  if (!drag || (e && e.pointerId !== drag.pid)) return;
+  const was = drag.moved; drag = null; frozen = null; map.classList.remove("dragging");
+  if (was) { edited(); commit(); } else renderMap();
+};
+map.addEventListener("pointerup", endDrag);
+map.addEventListener("pointercancel", endDrag);
+map.addEventListener("keydown", e => {
+  const g = e.target.closest(".room"); if (!g) return;
+  const id = g.dataset.room, r = plan.rooms.find(x => x.id === id);
+  const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (k) {
+    e.preventDefault();
+    const step = S.snap * (e.shiftKey ? 4 : 1);
+    moveRoom(id, snapV(r.x + k[0] * step), snapV(r.y + k[1] * step));
+    S.selected = id; S.focusRoom = id; edited(); commit();
+  } else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(id, true); }
+  else if (e.key === "Escape") { select(null); }
+});
+map.addEventListener("focusin", e => { const g = e.target.closest(".room"); if (g && S.selected !== g.dataset.room && !drag) { S.selected = g.dataset.room; renderInspector(); renderElevation(); } });
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-room]");
+  if (b && !b.closest("#map")) { select(b.dataset.room, true); if (window.innerWidth < 900) map.scrollIntoView({ block: "center", behavior: "smooth" }); }
+  const eng = e.target.closest("[data-engine]");
+  if (eng) { S.engine = eng.dataset.engine; commit(); }
+});
+document.addEventListener("change", e => {
+  const id = e.target.dataset && e.target.dataset.sys; if (!id) return;
+  S.installed = e.target.checked ? [...new Set([...S.installed, id])] : S.installed.filter(x => x !== id);
+  commit();
+});
+$("btnDeselect").addEventListener("click", () => select(null));
+
+let typing = 0;
+$("md").addEventListener("input", e => {
+  S.md = e.target.value;
+  clearTimeout(typing);
+  typing = setTimeout(() => { edited("GDD changed, so the plan is back to draft."); commit(); }, 220);
+});
+$("btnSample").addEventListener("click", () => {
+  S.md = SAMPLE; S.overrides = {}; S.approved = {}; S.selected = null; S.levelId = "";
+  $("md").value = S.md; commit(); toast("Loaded the sample GDD (docs/GDD_TEMPLATE.md).");
+});
+const loadFile = f => {
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    S.md = String(rd.result); S.overrides = {}; S.approved = {}; S.selected = null; S.levelId = "";
+    $("md").value = S.md; commit(); toast("Opened " + f.name + ".");
+  };
+  rd.onerror = () => toast("Could not read " + f.name + ". Try saving it as UTF-8 Markdown.");
+  rd.readAsText(f);
+};
+$("fileIn").addEventListener("change", e => { loadFile(e.target.files[0]); e.target.value = ""; });
+const card = $("gddCard");
+card.addEventListener("dragover", e => { if ([...e.dataTransfer.types].includes("Files")) { e.preventDefault(); card.classList.add("drop"); } });
+card.addEventListener("dragleave", () => card.classList.remove("drop"));
+card.addEventListener("drop", e => { card.classList.remove("drop"); if (e.dataTransfer.files.length) { e.preventDefault(); loadFile(e.dataTransfer.files[0]); } });
+
+$("levelSel").addEventListener("change", e => { S.levelId = e.target.value; S.selected = null; armed = false; commit(); });
+$("snapSel").addEventListener("change", e => { S.snap = parseFloat(e.target.value); save(); renderInspector(); });
+$("btnAuto").addEventListener("click", () => {
+  if (!level) return;
+  const had = S.overrides[level.id] && Object.keys(S.overrides[level.id]).length;
+  delete S.overrides[level.id];
+  if (had) edited(); commit();
+  toast(had ? "Hand moves cleared. Rooms are back to the auto layout." : "Already on the auto layout.");
+});
+$("btnMetricsReset").addEventListener("click", () => { S.metrics = {}; edited(); commit(); toast("Metrics reset to the GameWright defaults."); });
+
+$("btnApprove").addEventListener("click", () => {
+  if (!plan) return;
+  if (plan.approved) { S.approved[level.id] = false; armed = false; commit(); toast("Approval revoked. The plan is a draft again."); return; }
+  const errs = plan.checks.filter(c => c.severity === "error").length;
+  if (errs && !armed) { armed = true; renderSide(); renderRail(); return; }
+  S.approved[level.id] = true; armed = false; commit();
+  toast(`${level.name} approved. Copy the plan JSON into your output folder to build the blockout.`);
+});
+
+function copy(text, label) {
+  const done = () => toast(label + " copied to the clipboard.");
+  const fallback = () => {
+    $("copyTitle").textContent = label; $("copyText").value = text;
+    $("copyDlg").showModal(); $("copyText").focus(); $("copyText").select();
+  };
+  try { navigator.clipboard.writeText(text).then(done, fallback); } catch (e) { fallback(); }
+}
+$("btnCopyPlan").addEventListener("click", () => plan && copy(GW.planJson(plan), level.id + ".plan.json"));
+$("btnCopySpec").addEventListener("click", () => {
+  const out = Object.assign({}, spec, { flags: spec.flags });
+  copy(JSON.stringify(out, null, 2), "gamespec.json");
+});
+$("copyClose").addEventListener("click", () => $("copyDlg").close());
+
+let tt = 0;
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("show"), 3200); }
+
+let rz = 0;
+window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (!drag) { renderMap(); renderElevation(); } }, 120); });
+
+$("md").value = S.md;
+compute(); renderAll();
+// fonts change text metrics; redraw once they are in
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { renderMap(); renderElevation(); });
+})();
+</script>

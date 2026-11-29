@@ -70,7 +70,7 @@ def _bullets(lines: List[str]) -> List[str]:
 
 
 def _strip_label(text: str, label: str) -> str:
-    return re.sub(r"^\s*" + label + r"\s*[:\-–]\s*", "", text, flags=re.I).strip()
+    return re.sub(r"^\s*(?:" + label + r")\s*[:\-–]\s*", "", text, flags=re.I).strip()
 
 
 def _name_and_rest(b: str) -> Tuple[str, str]:

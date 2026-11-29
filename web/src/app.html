@@ -1,0 +1,771 @@
+<title>GameWright Planner</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: an editor workbench. GDD source on the left, the 2D plan as the work surface in the middle,
+   checks / inspector / approval on the right. Stacks to one column on phones with the plan first.
+   Single dark look on purpose: it is the GameWright brand (navy + signal blue + amber) and matches the engine editors. */
+:root {
+  color-scheme: dark;
+  --bg: #0E1322;
+  --panel: #141B2D;
+  --raised: #1D2640;
+  --line: #2A3555;
+  --line-soft: #1F2844;
+  --fg: #E6EBF5;
+  --muted: #95A1BF;
+  --faint: #66728F;
+  --accent: #4C7DFF;
+  --accent-soft: rgba(76, 125, 255, .16);
+  --amber: #FFB547;
+  --ok: #3FB68B;
+  --warn: #F2C14E;
+  --err: #E8625E;
+  --path: #2BBFB3;
+  --corridor: #3A4566;
+  --grid: #1B2440;
+  --grid-major: #2A3658;
+  --room: #2C3552;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --r: 8px;
+}
+* { box-sizing: border-box; }
+html, body { background: var(--bg); color: var(--fg); }
+body { font: 14px/1.5 var(--font-body); -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--panel); }
+
+/* ---------- header + stage rail */
+.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line);
+  box-shadow: inset 0 -2px 0 rgba(255, 181, 71, .55); }
+.top-in { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; padding-block: 10px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand img { width: 28px; height: 28px; }
+.brand b { font: 700 18px/1 var(--font-display); letter-spacing: .01em; }
+.brand span { color: var(--muted); font-size: 12px; }
+.rail { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; margin-left: auto; list-style: none; padding: 0; margin-block: 0; }
+.rail li { display: flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 999px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.rail li img { width: 16px; height: 16px; opacity: .9; }
+.rail li .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+.rail li[data-s="ok"] .dot { background: var(--ok); }
+.rail li[data-s="warn"] .dot { background: var(--warn); }
+.rail li[data-s="err"] .dot { background: var(--err); }
+.rail li[data-s="now"] { background: var(--accent-soft); color: var(--fg); }
+.rail li[data-s="now"] .dot { background: var(--accent); box-shadow: 0 0 0 3px rgba(76,125,255,.25); }
+.rail li.engine { opacity: .5; }
+.rail .sep { width: 14px; height: 1px; background: var(--line); padding: 0; border-radius: 0; }
+.rail .tag { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); padding: 0 4px; }
+
+/* ---------- workbench grid */
+.work { display: grid; gap: 14px; padding-block: 14px 32px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  grid-template-columns: minmax(0, 1fr); grid-template-areas: "plan" "side" "gdd"; }
+@media (min-width: 900px) { .work { grid-template-columns: minmax(0, 1fr) minmax(280px, 330px); grid-template-areas: "plan side" "gdd side"; } }
+@media (min-width: 1280px) { .work { grid-template-columns: minmax(300px, 380px) minmax(0, 1fr) minmax(290px, 340px); grid-template-areas: "gdd plan side"; align-items: start; } }
+.pane { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.gdd { grid-area: gdd; } .plan { grid-area: plan; } .side { grid-area: side; }
+.card { background: var(--panel); border: 1px solid var(--line-soft); border-radius: var(--r); min-width: 0; }
+.card-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-bottom: 1px solid var(--line-soft); }
+.card-h h2 { margin: 0; font: 600 13px/1.2 var(--font-display); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.card-h h2 img { width: 16px; height: 16px; }
+.card-h .grow { flex: 1; }
+.card-b { padding: 12px; }
+.hint { color: var(--faint); font-size: 12px; }
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+/* ---------- buttons */
+.btn { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px; border-radius: 7px; border: 1px solid var(--line);
+  background: var(--raised); color: var(--fg); font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.btn:hover { border-color: #3B4A75; background: #232E4D; }
+.btn:active { transform: translateY(1px); }
+.btn img { width: 16px; height: 16px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { background: #5E8BFF; }
+.btn.armed { background: var(--warn); border-color: var(--warn); color: #1A1406; }
+.btn.done { background: rgba(63,182,139,.16); border-color: rgba(63,182,139,.5); color: var(--ok); }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+.btn.ghost:hover { color: var(--fg); background: var(--raised); }
+.btn.sm { height: 26px; padding: 0 9px; font-size: 12px; }
+.btn[disabled] { opacity: .45; cursor: default; }
+label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+/* ---------- GDD editor */
+.gdd textarea { display: block; width: 100%; min-height: 440px; resize: vertical; border: 0; border-radius: 0 0 var(--r) var(--r);
+  background: transparent; color: #CDD5E8; padding: 12px; font: 12.5px/1.65 var(--font-mono); tab-size: 2; }
+.gdd textarea:focus-visible { outline-offset: -2px; }
+.gdd .card.drop { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.parsed { display: flex; gap: 14px; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid var(--line-soft); font-size: 12px; color: var(--muted); }
+.parsed b { color: var(--fg); font-weight: 600; }
+
+/* ---------- issue lists (lint + checks) */
+.issues { list-style: none; margin: 0; padding: 0; }
+.issues li { display: grid; grid-template-columns: 3px minmax(0, 1fr); gap: 10px; padding: 8px 12px; border-top: 1px solid var(--line-soft); font-size: 13px; }
+.issues li:first-child { border-top: 0; }
+.issues li::before { content: ""; border-radius: 2px; background: var(--faint); }
+.issues li[data-sev="error"]::before { background: var(--err); }
+.issues li[data-sev="warn"]::before { background: var(--warn); }
+.issues li[data-sev="info"]::before { background: #56658C; }
+.issues .where { display: block; font-size: 11px; letter-spacing: .04em; color: var(--faint); text-transform: uppercase; }
+.issues li.link { cursor: pointer; }
+.issues li.link:hover { background: rgba(255,255,255,.02); }
+.issues .empty { grid-template-columns: 1fr; color: var(--muted); }
+.issues .empty::before { display: none; }
+.tally { display: flex; gap: 6px; flex-wrap: wrap; }
+.pill { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+  background: var(--raised); color: var(--muted); font-variant-numeric: tabular-nums; }
+.pill.err { background: rgba(232,98,94,.15); color: var(--err); }
+.pill.warn { background: rgba(242,193,78,.14); color: var(--warn); }
+.pill.ok { background: rgba(63,182,139,.15); color: var(--ok); }
+.pill.accent { background: var(--accent-soft); color: #9DB7FF; }
+
+/* ---------- plan surface */
+.toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border-bottom: 1px solid var(--line-soft); }
+.toolbar h1 { margin: 0; font: 600 17px/1.2 var(--font-display); text-wrap: balance; }
+.toolbar .sub { color: var(--muted); font-size: 12px; }
+.toolbar .grow { flex: 1; }
+select, input[type=number] { height: 28px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); padding: 0 8px; }
+input[type=number] { width: 100%; font-family: var(--font-mono); font-size: 12.5px; }
+.field { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.mapwrap { position: relative; overflow: hidden; border-radius: 0 0 var(--r) var(--r); }
+#map, #elev { display: block; width: 100%; height: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+#map .room { cursor: grab; }
+#map .room:focus { outline: none; }
+#map .room:focus-visible .box { stroke: var(--accent); stroke-width: 2.5px; }
+#map.dragging .room { cursor: grabbing; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; padding: 8px 12px; border-top: 1px solid var(--line-soft); font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.legend i.line { height: 0; border-top: 2px dashed var(--path); border-radius: 0; width: 16px; }
+.status-line { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding: 8px 12px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line-soft); }
+
+/* ---------- side */
+.state { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.state .big { font: 600 20px/1 var(--font-display); }
+.badge { font: 600 11px/1 var(--font-body); letter-spacing: .08em; text-transform: uppercase; padding: 5px 8px; border-radius: 5px; }
+.badge.draft { background: rgba(255,181,71,.15); color: var(--amber); }
+.badge.approved { background: rgba(63,182,139,.16); color: var(--ok); }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.stats div { background: var(--bg); border-radius: 6px; padding: 8px; }
+.stats b { display: block; font: 500 17px/1.2 var(--font-mono); }
+.stats span { font-size: 11px; color: var(--faint); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.filehint { margin-top: 8px; font-size: 12px; color: var(--faint); }
+.filehint code { font-family: var(--font-mono); color: var(--muted); }
+.route { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 12px; }
+.route button { border: 0; background: var(--raised); border-radius: 5px; padding: 2px 7px; cursor: pointer; font-size: 12px; }
+.route button:hover { background: #26315A; }
+.route .arr { color: var(--faint); }
+.objs { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 6px; }
+.objs li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; font-size: 13px; align-items: start; }
+.objs .n { width: 20px; height: 20px; border-radius: 50%; background: #F58C33; color: #111; font: 700 11px/20px var(--font-body); text-align: center; }
+.objs .rm { color: var(--faint); font-size: 12px; }
+.objs .rm.none { color: var(--warn); }
+dl.kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; margin: 0; font-size: 13px; }
+dl.kv dt { color: var(--faint); }
+dl.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.xy { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; margin-top: 12px; }
+.xy label { font-size: 11px; color: var(--faint); display: grid; gap: 3px; }
+details.card > summary { list-style: none; cursor: pointer; }
+details.card > summary::-webkit-details-marker { display: none; }
+details.card > summary h2::after { content: "+"; margin-left: 6px; color: var(--faint); }
+details.card[open] > summary h2::after { content: "–"; }
+details.card:not([open]) > summary { border-bottom: 0; }
+.metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.metrics label { display: grid; gap: 3px; font-size: 11.5px; color: var(--muted); }
+.sys h3 { margin: 12px 0 6px; font: 600 11px/1 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+.sys h3:first-child { margin-top: 0; }
+.sys ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.sys li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: start; background: var(--bg); border-radius: 6px; padding: 8px; font-size: 12.5px; }
+.sys li.picked { box-shadow: inset 0 0 0 1px rgba(76,125,255,.6); }
+.sys li .nm { font-weight: 600; }
+.sys li .why { color: var(--muted); font-size: 12px; }
+.sys li .gaps { color: var(--faint); font-size: 11.5px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.seg button { border: 0; background: transparent; padding: 3px 10px; font-size: 12px; cursor: pointer; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+
+/* ---------- toast + dialog */
+#toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 20px); opacity: 0;
+  background: #26314F; border: 1px solid var(--line); color: var(--fg); padding: 9px 14px; border-radius: 8px; font-size: 13px;
+  transition: opacity .18s, transform .18s; pointer-events: none; z-index: 20; max-width: calc(100vw - 32px); }
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+dialog { background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; width: min(760px, calc(100vw - 32px)); padding: 0; }
+dialog::backdrop { background: rgba(5, 8, 16, .7); }
+dialog textarea { width: 100%; height: min(60vh, 520px); background: var(--bg); border: 0; padding: 12px; font: 12px/1.5 var(--font-mono); color: #CDD5E8; resize: none; }
+dialog .card-h { justify-content: space-between; }
+@media (prefers-reduced-motion: reduce) { #toast { transition: none; } .btn:active { transform: none; } }
+@media (max-width: 640px) { .rail { margin-left: 0; } .rail li:not([data-s="now"]) .lbl { display: none; } .gdd textarea { min-height: 320px; } }
+</style>
+
+<header class="top">
+  <div class="top-in">
+    <div class="brand"><img src="@@ICON:logo@@" alt=""><div><b>GameWright</b><br><span>2D plan editor · GDD to approved plan</span></div></div>
+    <ol class="rail" id="rail" aria-label="Pipeline stages"></ol>
+  </div>
+</header>
+
+<main class="work">
+  <section class="pane gdd" aria-label="Game design document">
+    <div class="card" id="gddCard">
+      <div class="card-h">
+        <h2><img src="@@ICON:gdd@@" alt="">Game design document</h2>
+        <span class="grow"></span>
+        <button class="btn ghost sm" id="btnSample" type="button">Load sample</button>
+        <label class="btn sm" for="fileIn">Open .md<input type="file" id="fileIn" accept=".md,.markdown,.txt,text/markdown,text/plain"></label>
+      </div>
+      <div class="parsed" id="parsed"></div>
+      <textarea id="md" spellcheck="false" aria-label="GDD Markdown"></textarea>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2><img src="@@ICON:lint@@" alt="">GDD lint</h2><span class="grow"></span><span class="tally" id="lintTally"></span></div>
+      <ul class="issues" id="lint"></ul>
+    </div>
+  </section>
+
+  <section class="pane plan" aria-label="2D plan">
+    <div class="card">
+      <div class="toolbar">
+        <div><h1 id="planTitle">Plan</h1><div class="sub" id="planSub"></div></div>
+        <span class="grow"></span>
+        <label class="field" for="levelSel" id="levelField">Level <select id="levelSel"></select></label>
+        <label class="field" for="snapSel">Snap <select id="snapSel"><option value="0.5">0.5 m</option><option value="1">1 m</option><option value="2">2 m</option></select></label>
+        <button class="btn sm" id="btnAuto" type="button"><img src="@@ICON:route@@" alt="">Auto layout</button>
+      </div>
+      <div class="mapwrap"><svg id="map" role="group" aria-label="Top-down plan"></svg></div>
+      <div class="legend">
+        <span><i style="box-shadow: inset 0 0 0 2px var(--ok)"></i>Start</span>
+        <span><i style="box-shadow: inset 0 0 0 2px var(--err)"></i>Goal</span>
+        <span><i class="line"></i>Critical path</span>
+        <span><i style="background:#F58C33;border-radius:50%"></i>Objective</span>
+        <span><i style="background: var(--corridor)"></i>Corridor</span>
+        <span id="zoneLegend" style="display:contents"></span>
+      </div>
+      <div class="status-line"><span>Drag a room to move it. Arrow keys nudge the selected room; Shift moves 4 steps.</span></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2><img src="@@ICON:elevation@@" alt="">Side elevation</h2><span class="grow"></span><span class="hint">Along X · floors 3.6 m apart · dashed box is the player capsule</span></div>
+      <svg id="elev" role="img" aria-label="Side elevation"></svg>
+    </div>
+  </section>
+
+  <aside class="pane side" aria-label="Review">
+    <div class="card">
+      <div class="card-h"><h2><img src="@@ICON:approve@@" alt="">Review</h2></div>
+      <div class="card-b">
+        <div class="state"><span class="badge draft" id="stateBadge">Draft</span><span class="tally" id="checkTally"></span></div>
+        <div class="stats">
+          <div><b id="stLen">–</b><span>path, m</span></div>
+          <div><b id="stTime">–</b><span>walk time</span></div>
+          <div><b id="stRooms">–</b><span>rooms on path</span></div>
+        </div>
+        <div class="actions">
+          <button class="btn primary" id="btnApprove" type="button">Approve plan</button>
+          <button class="btn" id="btnCopyPlan" type="button">Copy plan JSON</button>
+          <button class="btn ghost" id="btnCopySpec" type="button">Copy GameSpec</button>
+        </div>
+        <div class="filehint" id="fileHint"></div>
+      </div>
+      <ul class="issues" id="checks"></ul>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h2><img src="@@ICON:route@@" alt="">Critical path</h2></div>
+      <div class="card-b"><div class="route" id="route"></div><ol class="objs" id="objs"></ol></div>
+    </div>
+
+    <div class="card" id="inspector">
+      <div class="card-h"><h2><img src="@@ICON:blockout@@" alt="">Room</h2><span class="grow"></span><button class="btn ghost sm" id="btnDeselect" type="button" hidden>Clear</button></div>
+      <div class="card-b" id="inspBody"></div>
+    </div>
+
+    <details class="card">
+      <summary class="card-h"><h2><img src="@@ICON:plan@@" alt="">Gameplay metrics</h2></summary>
+      <div class="card-b">
+        <div class="metrics" id="metrics"></div>
+        <div class="actions"><button class="btn sm ghost" id="btnMetricsReset" type="button">Reset to defaults</button></div>
+      </div>
+    </details>
+
+    <details class="card" id="sysCard">
+      <summary class="card-h"><h2><img src="@@ICON:systems@@" alt="">Systems</h2></summary>
+      <div class="card-b sys" id="systems"></div>
+    </details>
+  </aside>
+</main>
+
+<dialog id="copyDlg" aria-labelledby="copyTitle">
+  <div class="card-h"><h2 id="copyTitle">Copy</h2><button class="btn sm" id="copyClose" type="button">Close</button></div>
+  <div class="card-b" style="padding-bottom:0"><p class="hint" id="copyMsg" style="margin:0 0 8px">Your browser blocked clipboard access. The text is selected: press Ctrl+C.</p></div>
+  <textarea id="copyText" readonly></textarea>
+</dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/*@@CORE@@*/
+</script>
+<script>
+(() => {
+"use strict";
+const SAMPLE = /*@@SAMPLE@@*/"";
+const ICON = { gdd: "@@ICON:gdd@@", lint: "@@ICON:lint@@", systems: "@@ICON:systems@@", plan: "@@ICON:plan@@", approve: "@@ICON:approve@@", blockout: "@@ICON:blockout@@" };
+const STORE = "gamewright.planner.v1";
+const $ = id => document.getElementById(id);
+const h = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const r2 = v => Math.round(v * 100) / 100;
+const fmt = v => (Math.round(v * 10) / 10).toString();
+
+// ------------------------------------------------------------------ state
+const S = { md: SAMPLE, levelId: "", overrides: {}, approved: {}, metrics: {}, snap: 0.5, selected: null, engine: "", installed: [] };
+let spec, level, plan, view = null, frozen = null, armed = false;
+try { const saved = JSON.parse(localStorage.getItem(STORE) || "null"); if (saved && typeof saved.md === "string") Object.assign(S, saved, { selected: null }); } catch (e) {}
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ md: S.md, levelId: S.levelId, overrides: S.overrides, approved: S.approved, metrics: S.metrics, snap: S.snap, engine: S.engine, installed: S.installed })); } catch (e) {} };
+
+function compute() {
+  spec = GW.read(S.md, "Untitled");
+  spec.flags = GW.lint(spec);
+  level = spec.levels.find(l => l.id === S.levelId) || spec.levels[0] || null;
+  S.levelId = level ? level.id : "";
+  plan = level ? GW.planLevel(spec, level, S.metrics, S.overrides[level.id]) : null;
+  if (plan) plan.approved = !!S.approved[level.id];
+  if (S.selected && !(plan && plan.rooms.some(r => r.id === S.selected))) S.selected = null;
+  const engine = S.engine || (/unreal|\bue\s?\d/i.test(spec.preferences.engine || "") ? "unreal" : "unity");
+  const sug = GW.suggest(spec.needs, S.installed, engine, ["atpc"]);
+  const pref = Object.fromEntries(Object.entries(spec.preferences).map(([k, v]) => [k, v.toLowerCase()]));
+  const pick = (kind, wanted) => {
+    for (const r of sug[kind] || []) if (wanted && (r.name.toLowerCase().includes(wanted) || wanted.replace(/ /g, "_") === r.id)) return r.id;
+    return (sug[kind] || [])[0] ? sug[kind][0].id : "";
+  };
+  const ai = pick("ai", pref.ai || "");
+  spec.systems = { engine, controller: pick("controller", pref.controller || ""), ai: ai ? [ai] : [], frameworks: [], suggestions: sug };
+}
+
+/** Anything that changes the plan sends an approved plan back to draft. */
+function edited(msg) {
+  if (level && S.approved[level.id]) { S.approved[level.id] = false; toast(msg || "Plan changed, so it is back to draft. Approve it again when ready."); }
+  armed = false;
+}
+
+// ------------------------------------------------------------------ plan SVG
+const MAP_MAX_H = () => Math.max(320, window.innerHeight * 0.68);
+function computeView(p, svgEl, maxH) {
+  const floors = [...new Set(p.rooms.map(r => r.floor))].sort((a, b) => a - b);
+  const panels = []; let ox = 0;
+  for (const fl of floors) {
+    const rs = p.rooms.filter(r => r.floor === fl), cs = p.corridors.filter(c => c.floor === fl);
+    const xs = rs.map(r => r.x).concat(cs.flatMap(c => c.points.map(q => q[0])));
+    const ys = rs.map(r => r.y).concat(cs.flatMap(c => c.points.map(q => q[1])));
+    const xe = rs.map(r => r.x + r.w).concat(xs), ye = rs.map(r => r.y + r.d).concat(ys);
+    const x0 = Math.min(...xs) - 4, y0 = Math.min(...ys) - 4, x1 = Math.max(...xe) + 4, y1 = Math.max(...ye) + 4;
+    panels.push({ fl, x0, y0, x1, y1, ox });
+    ox += (x1 - x0) + 6;
+  }
+  const W = ox - 6, H0 = Math.max(...panels.map(q => q.y1 - q.y0));
+  const hostW = (svgEl.parentElement.clientWidth || 900);
+  const s = Math.min(hostW / W, maxH / H0);
+  return { panels, W, H: H0 + 26 / s, s };
+}
+
+function mapSvg(p, v) {
+  const s = v.s, px = n => n / s, o = [];
+  const zones = [...new Set(p.rooms.filter(r => r.music).map(r => r.music))].sort();
+  const zcol = Object.fromEntries(zones.map((z, i) => [z, GW.ZONE_COLOURS[i % GW.ZONE_COLOURS.length]]));
+  const objIn = {};
+  for (const [n, rid] of p.objectives) (objIn[rid] = objIn[rid] || []).push(n);
+  const bad = new Set();
+  p.rooms.forEach((a, i) => p.rooms.slice(i + 1).forEach(b => { if (a.floor === b.floor && GW.overlaps(a, b)) { bad.add(a.id); bad.add(b.id); } }));
+  const byId = Object.fromEntries(p.rooms.map(r => [r.id, r]));
+  for (const pn of v.panels) {
+    const tx = pn.ox - pn.x0, ty = -pn.y0, pw = pn.x1 - pn.x0, ph = pn.y1 - pn.y0;
+    o.push(`<g transform="translate(${tx} ${ty})">`);
+    o.push(`<rect x="${pn.x0}" y="${pn.y0}" width="${pw}" height="${ph}" fill="var(--panel)" stroke="var(--line)" vector-effect="non-scaling-stroke"/>`);
+    if (s >= 4) {
+      for (let gx = Math.ceil(pn.x0); gx <= pn.x1; gx++) { const maj = gx % 10 === 0; o.push(`<line x1="${gx}" x2="${gx}" y1="${pn.y0}" y2="${pn.y1}" stroke="${maj ? "var(--grid-major)" : "var(--grid)"}" stroke-width="${maj ? 1 : .6}" vector-effect="non-scaling-stroke"/>`); }
+      for (let gy = Math.ceil(pn.y0); gy <= pn.y1; gy++) { const maj = gy % 10 === 0; o.push(`<line y1="${gy}" y2="${gy}" x1="${pn.x0}" x2="${pn.x1}" stroke="${maj ? "var(--grid-major)" : "var(--grid)"}" stroke-width="${maj ? 1 : .6}" vector-effect="non-scaling-stroke"/>`); }
+    }
+    for (const c of p.corridors.filter(c => c.floor === pn.fl))
+      o.push(`<polyline points="${c.points.map(q => q.join(",")).join(" ")}" fill="none" stroke="var(--corridor)" stroke-width="${c.width}" stroke-linejoin="round" stroke-linecap="square"/>`);
+    for (const r of p.rooms.filter(r => r.floor === pn.fl)) {
+      const sel = r.id === S.selected, start = r.tags.includes("start"), goal = r.tags.includes("goal");
+      const stroke = bad.has(r.id) ? "var(--err)" : sel ? "var(--accent)" : start ? "var(--ok)" : goal ? "var(--err)" : "#7D88A6";
+      const sw = sel ? 3 : (start || goal || bad.has(r.id)) ? 2.2 : 1;
+      const fill = r.music ? zcol[r.music] : "var(--room)";
+      const wpx = r.w * s, dpx = r.d * s;
+      let fs = Math.min(13, Math.max(9, wpx / (r.name.length * 0.62)));
+      let name = r.name;
+      const maxChars = Math.floor((wpx - 8) / (fs * 0.6));
+      if (name.length > maxChars) name = maxChars > 3 ? name.slice(0, maxChars - 1) + "…" : "";
+      o.push(`<g class="room" data-room="${h(r.id)}" tabindex="0" role="button" aria-pressed="${sel}" aria-label="${h(r.name)}, ${fmt(r.w)} by ${fmt(r.d)} metres">`);
+      o.push(`<rect class="box" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.d}" rx="${px(2)}" fill="${fill}" fill-opacity="${r.music ? .62 : 1}" stroke="${stroke}" stroke-width="${sw}" vector-effect="non-scaling-stroke"${bad.has(r.id) ? ` stroke-dasharray="${px(5)} ${px(3)}"` : ""}/>`);
+      if (name) o.push(`<text x="${GW.cx(r)}" y="${GW.cy(r) - (dpx > 34 ? px(2) : -px(fs * .35))}" fill="#F1F4FA" font-size="${px(fs)}" font-weight="600" text-anchor="middle" font-family="Inter, Segoe UI, sans-serif" pointer-events="none">${h(name)}</text>`);
+      if (dpx > 34 && wpx > 70) o.push(`<text x="${GW.cx(r)}" y="${GW.cy(r) + px(fs)}" fill="#B9C2D8" font-size="${px(fs * .82)}" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" pointer-events="none">${fmt(r.w)}×${fmt(r.d)} · h${fmt(r.height)}</text>`);
+      (objIn[r.id] || []).forEach((n, k) => {
+        const bx = r.x + px(12 + k * 20), by = r.y + px(12);
+        o.push(`<circle cx="${bx}" cy="${by}" r="${px(8.5)}" fill="#F58C33" pointer-events="none"/><text x="${bx}" y="${by + px(3.6)}" fill="#111" font-size="${px(10)}" font-weight="700" text-anchor="middle" font-family="Inter, sans-serif" pointer-events="none">${n}</text>`);
+      });
+      if ((start || goal) && dpx > 26) o.push(`<text x="${r.x + r.w - px(5)}" y="${r.y + r.d - px(5)}" fill="${start ? "var(--ok)" : "var(--err)"}" font-size="${px(10)}" font-weight="700" letter-spacing="${px(.8)}" text-anchor="end" font-family="Inter, sans-serif" pointer-events="none">${start ? "START" : "GOAL"}</text>`);
+      if (r.moved) o.push(`<circle cx="${r.x + r.w - px(7)}" cy="${r.y + px(7)}" r="${px(3)}" fill="var(--amber)" pointer-events="none"><title>Moved by hand</title></circle>`);
+      o.push(`</g>`);
+    }
+    const pts = p.path.map(id => byId[id]).filter(r => r && r.floor === pn.fl).map(r => GW.cx(r) + "," + GW.cy(r));
+    if (pts.length > 1) o.push(`<polyline points="${pts.join(" ")}" fill="none" stroke="var(--path)" stroke-width="2.5" stroke-dasharray="${px(7)} ${px(5)}" stroke-linejoin="round" vector-effect="non-scaling-stroke" pointer-events="none"/>`);
+    for (const pair of p.stairs) for (const rid of pair) {
+      const r = byId[rid];
+      if (r && r.floor === pn.fl) o.push(`<text x="${r.x + px(5)}" y="${r.y + r.d - px(5)}" fill="var(--warn)" font-size="${px(11)}" font-weight="700" font-family="Inter, sans-serif" pointer-events="none">⇅ stairs</text>`);
+    }
+    o.push(`<text x="${pn.x0 + px(2)}" y="${pn.y1 + px(17)}" fill="var(--muted)" font-size="${px(12)}" font-family="Inter, sans-serif">Floor ${pn.fl}</text>`);
+    if (pw > 14) o.push(`<line x1="${pn.x1 - 10}" x2="${pn.x1}" y1="${pn.y1 + px(12)}" y2="${pn.y1 + px(12)}" stroke="var(--fg)" stroke-width="2" vector-effect="non-scaling-stroke"/><text x="${pn.x1 - 10 - px(6)}" y="${pn.y1 + px(16)}" fill="var(--fg)" font-size="${px(11)}" text-anchor="end" font-family="JetBrains Mono, monospace">10 m</text>`);
+    o.push(`</g>`);
+  }
+  return { body: o.join(""), zones, zcol };
+}
+
+function renderMap() {
+  const svg = $("map");
+  if (!plan || !plan.rooms.length) {
+    svg.setAttribute("viewBox", "0 0 600 140");
+    svg.innerHTML = `<text x="300" y="70" fill="var(--muted)" font-size="15" text-anchor="middle" font-family="Inter, sans-serif">${spec.levels.length ? "This level has no rooms yet." : "No level found. Add “### Level: Name” under “## Levels”."}</text>`;
+    $("zoneLegend").innerHTML = "";
+    return;
+  }
+  view = frozen || computeView(plan, svg, MAP_MAX_H());
+  svg.setAttribute("viewBox", `0 0 ${view.W} ${view.H}`);
+  svg.style.maxHeight = (view.H * view.s) + "px";
+  const { body, zones, zcol } = mapSvg(plan, view);
+  svg.innerHTML = body;
+  $("zoneLegend").innerHTML = zones.map(z => `<span><i style="background:${zcol[z]}"></i>Music: ${h(z)}</span>`).join("");
+  if (S.focusRoom) { const g = svg.querySelector(`[data-room="${CSS.escape(S.focusRoom)}"]`); if (g) g.focus({ preventScroll: true }); S.focusRoom = null; }
+}
+
+function renderElevation() {
+  const svg = $("elev");
+  if (!plan || !plan.rooms.length) { svg.setAttribute("viewBox", "0 0 600 60"); svg.innerHTML = ""; return; }
+  const fh = 3.6, m = plan.metrics, R = plan.rooms;
+  const x0 = Math.min(...R.map(r => r.x)) - 2, x1 = Math.max(...R.map(r => r.x + r.w)) + 2;
+  const top = Math.max(...R.map(r => r.floor * fh + r.height)) + 1, bot = Math.min(...R.map(r => r.floor * fh)) - 1;
+  const W = x1 - x0, H = top - bot;
+  const hostW = svg.clientWidth || svg.parentElement.clientWidth || 800;
+  const s = Math.min(hostW / W, 300 / H), px = n => n / s;
+  const Y = z => top - z, o = [];
+  svg.setAttribute("viewBox", `${x0} 0 ${W} ${H + px(8)}`);
+  svg.style.maxHeight = ((H + px(8)) * s) + "px";
+  const floors = [...new Set(R.map(r => r.floor))].sort((a, b) => a - b);
+  for (const fl of floors) {
+    o.push(`<line x1="${x0}" x2="${x1}" y1="${Y(fl * fh)}" y2="${Y(fl * fh)}" stroke="${fl === 0 ? "#56618A" : "var(--grid-major)"}" stroke-width="1" ${fl ? `stroke-dasharray="${px(4)} ${px(4)}"` : ""} vector-effect="non-scaling-stroke"/>`);
+    o.push(`<text x="${x0 + px(4)}" y="${Y(fl * fh) - px(4)}" fill="var(--faint)" font-size="${px(10)}" font-family="JetBrains Mono, monospace">F${fl} ${fl * fh >= 0 ? "+" : ""}${(fl * fh).toFixed(1)} m</text>`);
+  }
+  for (const r of [...R].sort((a, b) => a.floor - b.floor)) {
+    const z = r.floor * fh, sel = r.id === S.selected, low = r.height < m.min_height;
+    o.push(`<rect x="${r.x}" y="${Y(z + r.height)}" width="${r.w}" height="${r.height}" fill="${sel ? "rgba(76,125,255,.28)" : "var(--room)"}" fill-opacity=".85" stroke="${low ? "var(--err)" : sel ? "var(--accent)" : "#7D88A6"}" stroke-width="${sel ? 2 : 1}" vector-effect="non-scaling-stroke"/>`);
+    if (r.w * s > 40) o.push(`<text x="${GW.cx(r)}" y="${Y(z + r.height / 2) + px(4)}" fill="var(--fg)" font-size="${px(11)}" text-anchor="middle" font-family="Inter, sans-serif">${h(r.w * s > r.name.length * 6.5 ? r.name : r.name.slice(0, Math.max(3, Math.floor(r.w * s / 6.5) - 1)) + "…")}</text>`);
+    if (r.w * s > 34) o.push(`<text x="${r.x + px(3)}" y="${Y(z + r.height) + px(11)}" fill="var(--faint)" font-size="${px(9.5)}" font-family="JetBrains Mono, monospace">${fmt(r.height)} m</text>`);
+  }
+  const cx0 = x0 + 1;
+  o.push(`<rect x="${cx0}" y="${Y(m.capsule_h)}" width="${m.capsule_d}" height="${m.capsule_h}" rx="${m.capsule_d / 2}" fill="none" stroke="var(--path)" stroke-dasharray="${px(3)} ${px(2)}" vector-effect="non-scaling-stroke"/>`);
+  o.push(`<text x="${cx0}" y="${Y(m.capsule_h) - px(4)}" fill="var(--path)" font-size="${px(10)}" font-family="Inter, sans-serif">capsule ${m.capsule_h} m</text>`);
+  svg.innerHTML = o.join("");
+}
+
+// ------------------------------------------------------------------ panels
+const sevOrder = { error: 0, warn: 1, info: 2 };
+const tally = list => {
+  const n = s => list.filter(i => i.severity === s).length, e = n("error"), w = n("warn"), i = n("info");
+  return (e ? `<span class="pill err">${e} error${e > 1 ? "s" : ""}</span>` : "") + (w ? `<span class="pill warn">${w} warning${w > 1 ? "s" : ""}</span>` : "") +
+    (i ? `<span class="pill">${i} note${i > 1 ? "s" : ""}</span>` : "") + (!e && !w && !i ? `<span class="pill ok">clean</span>` : "");
+};
+const roomByName = name => plan && plan.rooms.find(r => r.name.toLowerCase() === name.toLowerCase());
+
+function renderGddPanel() {
+  const rooms = spec.levels.reduce((a, l) => a + l.rooms.length, 0), objs = spec.missions.reduce((a, m) => a + m.objectives.length, 0);
+  $("parsed").innerHTML = [["title", spec.title], ["levels", spec.levels.length], ["rooms", rooms], ["missions", spec.missions.length], ["objectives", objs], ["cutscenes", spec.cutscenes.length]]
+    .map(([k, v]) => `<span>${k} <b>${h(v)}</b></span>`).join("");
+  $("lintTally").innerHTML = tally(spec.flags);
+  const items = [...spec.flags].sort((a, b) => sevOrder[a.severity] - sevOrder[b.severity]);
+  $("lint").innerHTML = items.length ? items.map(f => {
+    const rm = f.where.startsWith("Room ") ? roomByName(f.where.slice(5)) : null;
+    return `<li data-sev="${f.severity}"${rm ? ` class="link" data-room="${h(rm.id)}" title="Show ${h(rm.name)} on the plan"` : ""}><div><span class="where">${h(f.where)}</span>${h(f.message)}</div></li>`;
+  }).join("") : `<li class="empty">Nothing missing. The GDD has what the planner needs.</li>`;
+}
+
+function renderSide() {
+  const has = !!(plan && plan.rooms.length);
+  const checks = has ? [...plan.checks].filter(c => c.check !== "pacing").sort((a, b) => sevOrder[a.severity] - sevOrder[b.severity]) : [];
+  const errs = checks.filter(c => c.severity === "error").length;
+  const badge = $("stateBadge");
+  badge.className = "badge " + (plan && plan.approved ? "approved" : "draft");
+  badge.textContent = plan && plan.approved ? "Approved" : "Draft";
+  $("checkTally").innerHTML = has ? tally(checks) : "";
+  $("stLen").textContent = has ? Math.round(plan.length_m) : "–";
+  $("stTime").textContent = has ? (plan.time_s >= 60 ? Math.floor(plan.time_s / 60) + "m " + String(Math.round(plan.time_s % 60)).padStart(2, "0") + "s" : Math.round(plan.time_s) + " s") : "–";
+  $("stRooms").textContent = has ? plan.path.length : "–";
+  const ap = $("btnApprove");
+  ap.disabled = !has;
+  ap.className = "btn " + (plan && plan.approved ? "done" : armed ? "armed" : "primary");
+  ap.textContent = plan && plan.approved ? "Approved · revoke" : armed ? `Approve with ${errs} error${errs > 1 ? "s" : ""}?` : "Approve plan";
+  $("btnCopyPlan").disabled = !has;
+  $("fileHint").innerHTML = has ? `Save as <code>${h(level.id)}.plan.json</code> in your GameWright output folder. Unity and Unreal Blockout read approved plans from there.` : "";
+  $("checks").innerHTML = has ? (checks.length ? checks.map(c => `<li data-sev="${c.severity}"><div><span class="where">${h(c.check)}</span>${h(c.message)}</div></li>`).join("")
+    : `<li class="empty">All gameplay checks pass.</li>`) : "";
+
+  // critical path + objectives
+  const byId = plan ? Object.fromEntries(plan.rooms.map(r => [r.id, r])) : {};
+  $("route").innerHTML = has ? plan.path.map((id, i) => (i ? `<span class="arr">→</span>` : "") + `<button type="button" data-room="${h(id)}">${h(byId[id] ? byId[id].name : id)}</button>`).join("") : `<span class="hint">No plan yet.</span>`;
+  $("objs").innerHTML = has ? plan.objectives.map(([n, rid, text]) => `<li><span class="n">${n}</span><div>${h(text)}<div class="rm${rid ? "" : " none"}">${rid ? "in " + h(byId[rid] ? byId[rid].name : rid) : "Not tied to a room: place its trigger by hand"}</div></div></li>`).join("")
+    : "";
+
+  renderInspector();
+  renderMetrics();
+  renderSystems();
+}
+
+function renderInspector() {
+  const body = $("inspBody"), r = plan && S.selected ? plan.rooms.find(x => x.id === S.selected) : null;
+  $("btnDeselect").hidden = !r;
+  if (!r) { body.innerHTML = `<p class="hint" style="margin:0">Select a room on the plan to see its size, links and position.</p>`; return; }
+  const src = level.rooms.find(x => x.id === r.id);
+  const tags = r.tags.filter(t => t !== "size_missing");
+  body.innerHTML = `
+    <div style="font:600 16px/1.3 var(--font-display);margin-bottom:10px">${h(r.name)}</div>
+    <dl class="kv">
+      <dt>Size</dt><dd class="num">${fmt(r.w)} × ${fmt(r.d)} m${src.tags.includes("size_missing") ? ` <span class="pill warn">default</span>` : ""}</dd>
+      <dt>Height</dt><dd class="num">${fmt(r.height)} m</dd>
+      <dt>Floor</dt><dd class="num">${r.floor}</dd>
+      <dt>Kind</dt><dd>${h(r.kind)}</dd>
+      ${tags.length ? `<dt>Tags</dt><dd class="chips">${tags.map(t => `<span class="pill accent">${h(t)}</span>`).join("")}</dd>` : ""}
+      ${r.music ? `<dt>Music</dt><dd>${h(r.music)}</dd>` : ""}
+      <dt>Links</dt><dd class="route">${src.connects.length ? src.connects.map(c => { const t = plan.rooms.find(x => x.id === c); return t ? `<button type="button" data-room="${h(c)}">${h(t.name)}</button>` : `<span class="pill err">${h(c)}?</span>`; }).join("") : `<span class="hint">none</span>`}</dd>
+    </dl>
+    <div class="xy">
+      <label for="inX">X (m)<input type="number" id="inX" step="${S.snap}" value="${r2(r.x)}"></label>
+      <label for="inY">Y (m)<input type="number" id="inY" step="${S.snap}" value="${r2(r.y)}"></label>
+      <button class="btn sm" id="btnResetRoom" type="button" ${r.moved ? "" : "disabled"}>Reset</button>
+    </div>
+    <p class="hint" style="margin:10px 0 0">Size, height and links come from the GDD text; edit it there. Position is yours to adjust.</p>`;
+  const setXY = () => {
+    const x = parseFloat($("inX").value), y = parseFloat($("inY").value);
+    if (!isFinite(x) || !isFinite(y)) return;
+    moveRoom(r.id, x, y); commit();
+  };
+  $("inX").addEventListener("change", setXY); $("inY").addEventListener("change", setXY);
+  $("btnResetRoom").addEventListener("click", () => {
+    const o = S.overrides[level.id]; if (o) delete o[r.id];
+    edited(); commit(); toast(r.name + " is back at its auto-layout position.");
+  });
+}
+
+const METRIC_FIELDS = [["capsule_d", "Capsule diameter (m)"], ["capsule_h", "Capsule height (m)"], ["corridor_w", "Corridor width (m)"], ["corridor_len", "Corridor length (m)"],
+  ["door_w", "Door width (m)"], ["min_room", "Min room width (m)"], ["min_height", "Min ceiling (m)"], ["walk_speed", "Walk speed (m/s)"]];
+function renderMetrics() {
+  const host = $("metrics");
+  if (host.childElementCount) { for (const [k] of METRIC_FIELDS) { const el = $("m_" + k); if (document.activeElement !== el) el.value = plan ? plan.metrics[k] : GW.DEFAULT_METRICS[k]; } return; }
+  host.innerHTML = METRIC_FIELDS.map(([k, label]) => `<label for="m_${k}">${label}<input type="number" id="m_${k}" data-k="${k}" step="0.05" min="0"></label>`).join("");
+  host.addEventListener("change", e => {
+    const k = e.target.dataset.k, v = parseFloat(e.target.value);
+    if (!k || !isFinite(v) || v <= 0) return;
+    S.metrics[k] = v; edited(); commit();
+  });
+  renderMetrics();
+}
+
+function renderSystems() {
+  const sys = spec.systems, sug = sys.suggestions, needs = Object.entries(spec.needs).sort((a, b) => b[1] - a[1]);
+  const pref = spec.preferences;
+  const list = (kind, title) => {
+    const rows = (sug[kind] || []).slice(0, 4);
+    const picked = kind === "controller" ? sys.controller : kind === "ai" ? sys.ai[0] : "";
+    return `<h3>${title}</h3>` + (rows.length ? `<ul>${rows.map(r => `<li class="${r.id === picked ? "picked" : ""}">
+      <input type="checkbox" id="inst_${r.id}" data-sys="${r.id}" ${S.installed.includes(r.id) ? "checked" : ""} aria-label="${h(r.name)} is installed">
+      <div><div class="nm">${h(r.name)} ${r.id === picked ? `<span class="pill accent">pick</span>` : ""}</div><div class="why">${h(r.why)}</div>${r.gaps.length ? `<div class="gaps">gaps: ${h(r.gaps.join(", ").replace(/_/g, " "))}</div>` : ""}</div></li>`).join("")}</ul>`
+      : `<p class="hint" style="margin:0">Nothing in the catalog matches this GDD.</p>`);
+  };
+  $("systems").innerHTML = `
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+      <div class="seg" role="group" aria-label="Engine">${["unity", "unreal"].map(e => `<button type="button" data-engine="${e}" aria-pressed="${sys.engine === e}">${e === "unity" ? "Unity" : "Unreal"}</button>`).join("")}</div>
+      <span class="hint">${pref.controller || pref.ai ? "Overview asks for " + h([pref.controller, pref.ai].filter(Boolean).join(" + ")) : "No controller/AI named in Overview"}</span>
+    </div>
+    <div class="chips" style="margin-bottom:12px">${needs.map(([k, n]) => `<span class="pill">${h(k.replace(/_/g, " "))} <span class="num">${n}</span></span>`).join("") || `<span class="hint">No needs detected in the GDD text.</span>`}</div>
+    ${list("controller", "Controller")}${list("ai", "AI")}${list("framework", "Framework")}
+    <p class="hint" style="margin:12px 0 0">Tick what your project has installed. The CLI and engine plugins scan the project for you.</p>`;
+}
+
+function renderRail() {
+  const lintErr = spec.flags.some(f => f.severity === "error"), lintWarn = spec.flags.some(f => f.severity === "warn");
+  const planErr = plan && plan.checks.some(c => c.severity === "error");
+  const approved = plan && plan.approved;
+  const st = [
+    ["GDD", "gdd", spec.levels.length ? "ok" : "err"],
+    ["Lint", "lint", lintErr ? "err" : lintWarn ? "warn" : "ok"],
+    ["Systems", "systems", spec.systems.controller ? "ok" : "warn"],
+    ["2D plan", "plan", !plan ? "" : planErr ? "err" : approved ? "ok" : "now"],
+    ["Approve", "approve", approved ? "ok" : ""],
+  ];
+  $("rail").innerHTML = st.map(([l, ic, s]) => `<li data-s="${s}"><span class="dot"></span><img src="${ICON[ic]}" alt=""><span class="lbl">${l}</span></li>`).join("") +
+    `<li class="sep" aria-hidden="true"></li><li class="engine"><span class="tag">In engine</span><span class="lbl">Blockout · Dress · Wire · Validate</span></li>`;
+}
+
+function renderHeader() {
+  $("planTitle").textContent = level ? level.name : "No level";
+  const floors = plan ? new Set(plan.rooms.map(r => r.floor)).size : 0;
+  $("planSub").textContent = [spec.title, level && level.setting, plan && plan.rooms.length ? `${plan.rooms.length} rooms · ${floors} floor${floors > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ");
+  const sel = $("levelSel");
+  sel.innerHTML = spec.levels.map(l => `<option value="${h(l.id)}"${l.id === S.levelId ? " selected" : ""}>${h(l.name)}</option>`).join("");
+  $("levelField").hidden = spec.levels.length < 2;
+  $("snapSel").value = String(S.snap);
+}
+
+function renderAll() { renderRail(); renderHeader(); renderMap(); renderElevation(); renderGddPanel(); renderSide(); }
+function commit() { compute(); renderAll(); save(); }
+function refreshPlanOnly() {
+  plan = GW.planLevel(spec, level, S.metrics, S.overrides[level.id]);
+  plan.approved = !!S.approved[level.id];
+  renderMap(); renderElevation();
+}
+
+// ------------------------------------------------------------------ interaction
+const snapV = v => Math.round(v / S.snap) * S.snap;
+function moveRoom(id, x, y) {
+  const o = S.overrides[level.id] = S.overrides[level.id] || {};
+  o[id] = { x: r2(x), y: r2(y) };
+}
+function select(id, focus) {
+  S.selected = id;
+  if (focus) S.focusRoom = id;
+  renderMap(); renderElevation(); renderInspector();
+}
+
+const map = $("map");
+let drag = null, raf = 0;
+const toSvg = e => { const pt = map.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(map.getScreenCTM().inverse()); };
+map.addEventListener("pointerdown", e => {
+  const g = e.target.closest(".room"); if (!g || e.button !== 0) return;
+  const id = g.dataset.room, r = plan.rooms.find(x => x.id === id);
+  frozen = view;
+  drag = { id, start: toSvg(e), ox: r.x, oy: r.y, moved: false, pid: e.pointerId };
+  map.setPointerCapture(e.pointerId);
+  if (S.selected !== id) { S.selected = id; S.focusRoom = id; renderMap(); renderInspector(); renderElevation(); }
+  e.preventDefault();
+});
+map.addEventListener("pointermove", e => {
+  if (!drag || e.pointerId !== drag.pid) return;
+  const p = toSvg(e), nx = snapV(drag.ox + p.x - drag.start.x), ny = snapV(drag.oy + p.y - drag.start.y);
+  const cur = (S.overrides[level.id] || {})[drag.id];
+  if (!drag.moved && Math.abs(nx - drag.ox) < 1e-9 && Math.abs(ny - drag.oy) < 1e-9) return;
+  if (cur && cur.x === r2(nx) && cur.y === r2(ny)) return;
+  if (!drag.moved) { drag.moved = true; map.classList.add("dragging"); }
+  moveRoom(drag.id, nx, ny);
+  cancelAnimationFrame(raf);
+  raf = requestAnimationFrame(refreshPlanOnly);
+});
+const endDrag = e => {
+  if (!drag || (e && e.pointerId !== drag.pid)) return;
+  const was = drag.moved; drag = null; frozen = null; map.classList.remove("dragging");
+  if (was) { edited(); commit(); } else renderMap();
+};
+map.addEventListener("pointerup", endDrag);
+map.addEventListener("pointercancel", endDrag);
+map.addEventListener("keydown", e => {
+  const g = e.target.closest(".room"); if (!g) return;
+  const id = g.dataset.room, r = plan.rooms.find(x => x.id === id);
+  const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (k) {
+    e.preventDefault();
+    const step = S.snap * (e.shiftKey ? 4 : 1);
+    moveRoom(id, snapV(r.x + k[0] * step), snapV(r.y + k[1] * step));
+    S.selected = id; S.focusRoom = id; edited(); commit();
+  } else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(id, true); }
+  else if (e.key === "Escape") { select(null); }
+});
+map.addEventListener("focusin", e => { const g = e.target.closest(".room"); if (g && S.selected !== g.dataset.room && !drag) { S.selected = g.dataset.room; renderInspector(); renderElevation(); } });
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-room]");
+  if (b && !b.closest("#map")) { select(b.dataset.room, true); if (window.innerWidth < 900) map.scrollIntoView({ block: "center", behavior: "smooth" }); }
+  const eng = e.target.closest("[data-engine]");
+  if (eng) { S.engine = eng.dataset.engine; commit(); }
+});
+document.addEventListener("change", e => {
+  const id = e.target.dataset && e.target.dataset.sys; if (!id) return;
+  S.installed = e.target.checked ? [...new Set([...S.installed, id])] : S.installed.filter(x => x !== id);
+  commit();
+});
+$("btnDeselect").addEventListener("click", () => select(null));
+
+let typing = 0;
+$("md").addEventListener("input", e => {
+  S.md = e.target.value;
+  clearTimeout(typing);
+  typing = setTimeout(() => { edited("GDD changed, so the plan is back to draft."); commit(); }, 220);
+});
+$("btnSample").addEventListener("click", () => {
+  S.md = SAMPLE; S.overrides = {}; S.approved = {}; S.selected = null; S.levelId = "";
+  $("md").value = S.md; commit(); toast("Loaded the sample GDD (docs/GDD_TEMPLATE.md).");
+});
+const loadFile = f => {
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    S.md = String(rd.result); S.overrides = {}; S.approved = {}; S.selected = null; S.levelId = "";
+    $("md").value = S.md; commit(); toast("Opened " + f.name + ".");
+  };
+  rd.onerror = () => toast("Could not read " + f.name + ". Try saving it as UTF-8 Markdown.");
+  rd.readAsText(f);
+};
+$("fileIn").addEventListener("change", e => { loadFile(e.target.files[0]); e.target.value = ""; });
+const card = $("gddCard");
+card.addEventListener("dragover", e => { if ([...e.dataTransfer.types].includes("Files")) { e.preventDefault(); card.classList.add("drop"); } });
+card.addEventListener("dragleave", () => card.classList.remove("drop"));
+card.addEventListener("drop", e => { card.classList.remove("drop"); if (e.dataTransfer.files.length) { e.preventDefault(); loadFile(e.dataTransfer.files[0]); } });
+
+$("levelSel").addEventListener("change", e => { S.levelId = e.target.value; S.selected = null; armed = false; commit(); });
+$("snapSel").addEventListener("change", e => { S.snap = parseFloat(e.target.value); save(); renderInspector(); });
+$("btnAuto").addEventListener("click", () => {
+  if (!level) return;
+  const had = S.overrides[level.id] && Object.keys(S.overrides[level.id]).length;
+  delete S.overrides[level.id];
+  if (had) edited(); commit();
+  toast(had ? "Hand moves cleared. Rooms are back to the auto layout." : "Already on the auto layout.");
+});
+$("btnMetricsReset").addEventListener("click", () => { S.metrics = {}; edited(); commit(); toast("Metrics reset to the GameWright defaults."); });
+
+$("btnApprove").addEventListener("click", () => {
+  if (!plan) return;
+  if (plan.approved) { S.approved[level.id] = false; armed = false; commit(); toast("Approval revoked. The plan is a draft again."); return; }
+  const errs = plan.checks.filter(c => c.severity === "error").length;
+  if (errs && !armed) { armed = true; renderSide(); renderRail(); return; }
+  S.approved[level.id] = true; armed = false; commit();
+  toast(`${level.name} approved. Copy the plan JSON into your output folder to build the blockout.`);
+});
+
+function copy(text, label) {
+  const done = () => toast(label + " copied to the clipboard.");
+  const fallback = () => {
+    $("copyTitle").textContent = label; $("copyText").value = text;
+    $("copyDlg").showModal(); $("copyText").focus(); $("copyText").select();
+  };
+  try { navigator.clipboard.writeText(text).then(done, fallback); } catch (e) { fallback(); }
+}
+$("btnCopyPlan").addEventListener("click", () => plan && copy(GW.planJson(plan), level.id + ".plan.json"));
+$("btnCopySpec").addEventListener("click", () => {
+  const out = Object.assign({}, spec, { flags: spec.flags });
+  copy(JSON.stringify(out, null, 2), "gamespec.json");
+});
+$("copyClose").addEventListener("click", () => $("copyDlg").close());
+
+let tt = 0;
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("show"), 3200); }
+
+let rz = 0;
+window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (!drag) { renderMap(); renderElevation(); } }, 120); });
+
+$("md").value = S.md;
+compute(); renderAll();
+// fonts change text metrics; redraw once they are in
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { renderMap(); renderElevation(); });
+})();
+</script>
