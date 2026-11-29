@@ -12,6 +12,9 @@ Rules
 - Shared code comes from TrimForge's `core/trimforge_core` (`python tools/sync_core.py`), later a git submodule.
 - Verify in the real editors before calling a stage done; record a playtest video at milestones.
 
+Skills
+- `.claude/skills/gamewright-blockout`: stage 4 end to end (templates, blockout, stairs, NavMesh + links, lighting/VFX, checks).
+
 Commands
 - `python -m pytest -q tests`
 - `python -m gamewright <GDD.md> --out <dir> [--project <unity/unreal>] [--engine unity|unreal]`
