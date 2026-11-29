@@ -1,56 +1,202 @@
-"""GameWright blockout for Unreal: grey-box rooms from an approved <level>.plan.json (metres -> cm; plan Y -> UE Y)."""
+"""GameWright blockout for Unreal: builds <level>.blockout.json (written by the GameWright CLI from gamewright/blockout.py)
+for every approved <level>.plan.json in <Project>/GameWright.
+
+What gets built (same data the Unity package uses): room floors, walls split around door openings with lintels,
+corridors with closed corners, stair flights between floors with the opening cut in the floor above, a trigger box
+per door opening (for the Wire stage) and a PlayerStart.
+
+Plan space is metres, x right, y down the page, z up. Unreal: location = (x, y, z) * 100 cm, keeping the mapping the
+earlier blockout used (plan Y -> UE Y). Parts are /Engine/BasicShapes/Cube (100 cm, centred pivot) scaled to size.
+
+The pure helpers (signature, load_job, actions) have no Unreal dependency, so tests/test_unreal_blockout.py checks
+them, and the build flow against a stand-in `unreal` module, without the editor.
+"""
+import glob
 import json
+import os
 
-import unreal
+try:
+    import unreal
+except ImportError:          # outside the editor (tests)
+    unreal = None
 
-FLOOR_H = 360.0
-WALL = 20.0
 CUBE = "/Engine/BasicShapes/Cube.Cube"
+BASE_MATERIAL = "/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"
+MATERIAL_DIR = "/Game/GameWright/Blockout"
+COLOURS = {   # linear colours per part kind, same intent as the Unity materials
+    "floor": (0.18, 0.19, 0.22), "wall": (0.40, 0.42, 0.45), "lintel": (0.31, 0.33, 0.37), "stair": (0.60, 0.33, 0.07),
+}
+CM = 100.0
 
 
-def _box(name, loc, size_cm, folder):
-    cube = unreal.load_asset(CUBE)
-    a = unreal.EditorLevelLibrary.spawn_actor_from_object(cube, unreal.Vector(*loc))
-    a.set_actor_label(name)
-    a.set_actor_scale3d(unreal.Vector(size_cm[0] / 100.0, size_cm[1] / 100.0, size_cm[2] / 100.0))
-    a.set_folder_path(folder)
-    return a
+# ------------------------------------------------------------------ pure helpers
+
+def _f(v):
+    return "%.3f" % (float(v) + 0.0)
 
 
-def build(plan_path):
+def signature(plan):
+    """Same text as gamewright.blockout.signature(), computed from the plan JSON."""
+    m = plan.get("metrics") or {}
+    rooms = ";".join("%s:%s,%s,%s,%s,%d,%s" % (r["id"], _f(r["x"]), _f(r["y"]), _f(r["w"]), _f(r["d"]), int(r["floor"]), _f(r["height"]))
+                     for r in plan.get("rooms", []))
+    return rooms + "|" + _f(m.get("door_w", 1.2)) + "," + _f(m.get("corridor_w", 2.4))
+
+
+def load_job(plan_path):
+    """(plan, blockout data, None) when the plan is approved and its blockout data matches it, else (plan, None, why)."""
     with open(plan_path, "r", encoding="utf-8") as f:
         plan = json.load(f)
     if not plan.get("approved"):
-        unreal.EditorDialog.show_message("GameWright", "Approve the 2D plan first.", unreal.AppMsgType.OK)
+        return plan, None, "{} is not approved yet. Approve the 2D plan first.".format(os.path.basename(plan_path))
+    data_path = plan_path[: -len(".plan.json")] + ".blockout.json"
+    if not os.path.isfile(data_path):
+        return plan, None, "No {} next to the plan. Run the GameWright CLI to generate it.".format(os.path.basename(data_path))
+    with open(data_path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    if data.get("signature") != signature(plan):
+        return plan, None, ("{} was made from a different version of this plan (rooms or door/corridor widths changed). "
+                            "Run the GameWright CLI again so the blockout matches what you approved.").format(os.path.basename(data_path))
+    return plan, data, None
+
+
+def _ue(v):
+    return (v[0] * CM, v[1] * CM, v[2] * CM)
+
+
+def actions(plan, data):
+    """Everything to spawn, in order: {'type': 'box'|'door'|'start', 'label', 'folder', 'location', 'scale'|'extent', 'kind'}."""
+    names = {r["id"]: r["name"] for r in plan.get("rooms", [])}
+    root = "GameWright/Blockout_" + plan["level"]
+
+    def folder(group):
+        return root + "/" + names.get(group, group)
+
+    out = []
+    for p in data.get("parts", []):
+        sx, sy, sz = p["size"]
+        if min(sx, sy, sz) <= 0:
+            continue
+        out.append({"type": "box", "label": "{}_{}".format(names.get(p["group"], p["group"]), p["name"]), "folder": folder(p["group"]),
+                    "location": _ue(p["center"]), "scale": (sx, sy, sz), "kind": p["kind"]})   # cube is 1 m, so scale = metres
+    for d in data.get("doors", []):
+        to = names.get(d.get("to", ""), d.get("to", ""))
+        out.append({"type": "door", "label": "Door_to_" + to if to else d["name"], "folder": folder(d.get("room", d["group"])),
+                    "location": _ue(d["center"]), "extent": tuple(s * CM / 2 for s in d["size"]), "kind": "door"})
+    start = data.get("player_start")
+    if start:
+        x, y, z = _ue(start)
+        out.append({"type": "start", "label": "PlayerStart", "folder": root, "location": (x, y, z + 100.0), "kind": "start"})
+    return out
+
+
+# ------------------------------------------------------------------ editor side
+
+def _actor_subsystem():
+    try:
+        return unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    except Exception:          # older engines
+        return None
+
+
+def _spawn_object(obj, location):
+    sub = _actor_subsystem()
+    loc = unreal.Vector(*location)
+    if sub is not None:
+        return sub.spawn_actor_from_object(obj, loc)
+    return unreal.EditorLevelLibrary.spawn_actor_from_object(obj, loc)
+
+
+def _spawn_class(cls, location):
+    sub = _actor_subsystem()
+    loc = unreal.Vector(*location)
+    if sub is not None:
+        return sub.spawn_actor_from_class(cls, loc)
+    return unreal.EditorLevelLibrary.spawn_actor_from_class(cls, loc)
+
+
+def _materials():
+    """One material instance per part kind under /Game/GameWright/Blockout; parts stay on the default material if this fails."""
+    mats = {}
+    try:
+        parent = unreal.load_asset(BASE_MATERIAL)
+        tools = unreal.AssetToolsHelpers.get_asset_tools()
+        for kind, (r, g, b) in COLOURS.items():
+            name = "MI_Blockout_" + kind.title()
+            path = MATERIAL_DIR + "/" + name
+            mi = unreal.load_asset(path) if unreal.EditorAssetLibrary.does_asset_exist(path) else None
+            if mi is None:
+                mi = tools.create_asset(name, MATERIAL_DIR, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+                unreal.MaterialEditingLibrary.set_material_instance_parent(mi, parent)
+                unreal.MaterialEditingLibrary.set_material_instance_vector_parameter_value(mi, "Color", unreal.LinearColor(r, g, b, 1.0))
+                unreal.EditorAssetLibrary.save_loaded_asset(mi)
+            mats[kind] = mi
+    except Exception as e:
+        unreal.log_warning("[GameWright] Blockout materials not created ({}); using the default material.".format(e))
+    return mats
+
+
+def _existing(root_folder):
+    sub = _actor_subsystem()
+    actors = sub.get_all_level_actors() if sub is not None else unreal.EditorLevelLibrary.get_all_level_actors()
+    return [a for a in actors if str(a.get_folder_path()).startswith(root_folder)]
+
+
+def build(plan_path):
+    plan, data, why = load_job(plan_path)
+    if data is None:
+        unreal.EditorDialog.show_message("GameWright", why, unreal.AppMsgType.OK)
         return 0
-    folder = "GameWright/Blockout_" + plan["level"]
-    with unreal.ScopedEditorTransaction("GameWright Blockout"):
-        for r in plan["rooms"]:
-            w, d, h = r["w"] * 100, r["d"] * 100, r["height"] * 100
-            cx, cy, z = (r["x"] + r["w"] / 2) * 100, (r["y"] + r["d"] / 2) * 100, r["floor"] * FLOOR_H
-            sub = folder + "/" + r["name"]
-            _box(r["name"] + "_Floor", (cx, cy, z - 10), (w, d, 20), sub)
-            if r.get("kind") != "outdoor":
-                _box(r["name"] + "_WallN", (cx, cy - d / 2, z + h / 2), (w, WALL, h), sub)
-                _box(r["name"] + "_WallS", (cx, cy + d / 2, z + h / 2), (w, WALL, h), sub)
-                _box(r["name"] + "_WallE", (cx + w / 2, cy, z + h / 2), (WALL, d, h), sub)
-                _box(r["name"] + "_WallW", (cx - w / 2, cy, z + h / 2), (WALL, d, h), sub)
-            if "start" in r.get("tags", []):
-                ps = unreal.EditorLevelLibrary.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(cx, cy, z + 100))
-                ps.set_folder_path(folder)
-    unreal.log("[GameWright] Blockout built: {} rooms (doors/corridors: next pass)".format(len(plan["rooms"])))
-    return len(plan["rooms"])
+    root = "GameWright/Blockout_" + plan["level"]
+    old = _existing(root)
+    if old:
+        answer = unreal.EditorDialog.show_message("GameWright", "{} already has {} actors in this level. Replace them?".format(root, len(old)),
+                                                  unreal.AppMsgType.YES_NO)
+        if answer != unreal.AppReturnType.YES:
+            return 0
+    cube = unreal.load_asset(CUBE)
+    mats = _materials()
+    todo = actions(plan, data)
+    with unreal.ScopedEditorTransaction("GameWright Blockout " + plan["level"]):
+        if old:
+            sub = _actor_subsystem()
+            if sub is not None:
+                sub.destroy_actors(old)
+            else:
+                for a in old:
+                    unreal.EditorLevelLibrary.destroy_actor(a)
+        for act in todo:
+            if act["type"] == "box":
+                actor = _spawn_object(cube, act["location"])
+                actor.set_actor_scale3d(unreal.Vector(*act["scale"]))
+                mat = mats.get(act["kind"])
+                if mat is not None:
+                    actor.static_mesh_component.set_material(0, mat)
+            elif act["type"] == "door":
+                actor = _spawn_class(unreal.TriggerBox, act["location"])
+                box = actor.get_component_by_class(unreal.BoxComponent)
+                if box is not None:
+                    box.set_box_extent(unreal.Vector(*act["extent"]))
+            else:
+                actor = _spawn_class(unreal.PlayerStart, act["location"])
+            actor.set_actor_label(act["label"])
+            actor.set_folder_path(act["folder"])
+    for w in data.get("warnings", []):
+        unreal.log_warning("[GameWright] " + w)
+    flights = sum(1 for p in data.get("parts", []) if p["kind"] == "stair" and p["name"].endswith("_01"))
+    unreal.log("[GameWright] Blockout built for {}: {} rooms, {} parts, {} door openings, {} stair flight(s).".format(
+        plan["level"], len(plan.get("rooms", [])), len(data.get("parts", [])), len(data.get("doors", [])), flights))
+    return len(plan.get("rooms", []))
 
 
 def build_all():
-    import glob
-    import os
     folder = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "GameWright")
-    n = 0
+    approved = []
     for p in sorted(glob.glob(os.path.join(folder, "*.plan.json"))):
         with open(p, "r", encoding="utf-8") as f:
             if json.load(f).get("approved"):
-                n += build(p)
-    if not n:
+                approved.append(p)
+    if not approved:
         unreal.EditorDialog.show_message("GameWright", "No approved plans in " + folder, unreal.AppMsgType.OK)
-    return n
+        return 0
+    return sum(build(p) for p in approved)

@@ -11,7 +11,8 @@ def _menu():
     tools.add_section("GameWright", "GameWright")
     e = unreal.ToolMenuEntry(name="GameWrightBlockout", type=unreal.MultiBlockType.MENU_ENTRY)
     e.set_label("GameWright: Blockout approved plans")
-    e.set_tool_tip("Build grey-box rooms from every approved plan in <Project>/GameWright")
+    e.set_tool_tip("Build rooms, door openings, corridors and stairs from every approved plan in <Project>/GameWright "
+                   "(needs the <level>.blockout.json the GameWright CLI writes next to each plan)")
     e.set_string_command(unreal.ToolMenuStringCommandType.PYTHON, "", "import gamewright_blockout as g; g.build_all()")
     tools.add_menu_entry("GameWright", e)
     for name, label, tip, cmd in (

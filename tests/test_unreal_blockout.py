@@ -1,0 +1,181 @@
+"""Unreal blockout script, without the editor: the pure helpers against the Python blockout, and the build flow
+against a stand-in `unreal` module that records what would be spawned."""
+import importlib.util
+import json
+import os
+import sys
+import types
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+from gamewright import blockout  # noqa: E402
+from gamewright.__main__ import main  # noqa: E402
+
+TEMPLATE = open(os.path.join(ROOT, "docs", "GDD_TEMPLATE.md"), encoding="utf-8").read()
+SCRIPT = os.path.join(ROOT, "unreal", "GameWright", "Content", "Python", "gamewright_blockout.py")
+
+
+def _module():
+    spec = importlib.util.spec_from_file_location("gamewright_blockout_ue", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _project(tmp_path, approve=True):
+    gdd = tmp_path / "gdd.md"
+    gdd.write_text(TEMPLATE, encoding="utf-8")
+    out = tmp_path / "Proj" / "GameWright"
+    assert main([str(gdd), "--out", str(out)]) == 0
+    plan_path = out / "research_station.plan.json"
+    if approve:
+        d = json.loads(plan_path.read_text(encoding="utf-8"))
+        d["approved"] = True
+        plan_path.write_text(json.dumps(d), encoding="utf-8")   # minified, as another tool might save it
+    return plan_path
+
+
+def test_signature_matches_python_blockout(tmp_path):
+    ue = _module()
+    plan_path = _project(tmp_path)
+    data = json.loads((plan_path.parent / "research_station.blockout.json").read_text(encoding="utf-8"))
+    assert ue.signature(json.loads(plan_path.read_text(encoding="utf-8"))) == data["signature"]
+
+
+def test_load_job_refuses_unapproved_missing_and_stale(tmp_path):
+    ue = _module()
+    plan_path = _project(tmp_path, approve=False)
+    assert "not approved" in ue.load_job(str(plan_path))[2]
+    plan_path = _project(tmp_path)
+    plan, data, why = ue.load_job(str(plan_path))
+    assert why is None and data["parts"]
+    d = json.loads(plan_path.read_text(encoding="utf-8"))
+    d["rooms"][0]["x"] += 1.0                                       # moved after the CLI ran
+    plan_path.write_text(json.dumps(d), encoding="utf-8")
+    assert "different version" in ue.load_job(str(plan_path))[2]
+    os.remove(plan_path.parent / "research_station.blockout.json")
+    assert "No research_station.blockout.json" in ue.load_job(str(plan_path))[2]
+
+
+def test_actions_cover_every_part_door_and_start_in_centimetres(tmp_path):
+    ue = _module()
+    plan, data, _ = ue.load_job(str(_project(tmp_path)))
+    acts = ue.actions(plan, data)
+    boxes = [a for a in acts if a["type"] == "box"]
+    assert len(boxes) == len(data["parts"])
+    assert sum(a["type"] == "door" for a in acts) == len(data["doors"])
+    assert [a["type"] for a in acts].count("start") == 1
+    p, a = data["parts"][0], boxes[0]
+    assert a["location"] == tuple(v * 100 for v in p["center"]) and a["scale"] == tuple(p["size"])
+    assert all(a["folder"].startswith("GameWright/Blockout_research_station/") for a in boxes)
+    assert any(a["kind"] == "stair" and a["folder"].endswith("/Stairwell") for a in boxes)
+    door = next(a for a in acts if a["type"] == "door")
+    assert door["label"].startswith("Door_to_") and all(e > 0 for e in door["extent"])
+
+
+# ---------------------------------------------------------------- build flow against a stand-in editor
+
+class _Vec:
+    def __init__(self, *v):
+        self.v = v
+
+
+class _Actor:
+    def __init__(self, world, kind, loc):
+        self.kind, self.loc, self.label, self.folder, self.scale, self.material, self.extent = kind, loc.v, "", "", None, None, None
+        self.static_mesh_component = types.SimpleNamespace(set_material=lambda i, m: setattr(self, "material", m))
+        world.append(self)
+
+    def set_actor_label(self, s):
+        self.label = s
+
+    def set_folder_path(self, s):
+        self.folder = s
+
+    def get_folder_path(self):
+        return self.folder
+
+    def set_actor_scale3d(self, v):
+        self.scale = v.v
+
+    def get_component_by_class(self, cls):
+        return types.SimpleNamespace(set_box_extent=lambda v: setattr(self, "extent", v.v))
+
+
+def _fake_unreal(answer="YES"):
+    world, log = [], {"dialogs": [], "warnings": [], "transactions": 0, "destroyed": 0}
+
+    class Subsystem:
+        def spawn_actor_from_object(self, obj, loc):
+            return _Actor(world, "mesh", loc)
+
+        def spawn_actor_from_class(self, cls, loc):
+            return _Actor(world, cls, loc)
+
+        def get_all_level_actors(self):
+            return list(world)
+
+        def destroy_actors(self, actors):
+            for a in actors:
+                world.remove(a)
+                log["destroyed"] += 1
+
+    class Transaction:
+        def __init__(self, name):
+            log["transactions"] += 1
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    sub = Subsystem()
+    u = types.SimpleNamespace(
+        Vector=_Vec, LinearColor=lambda *c: c, EditorActorSubsystem=object, TriggerBox="TriggerBox", PlayerStart="PlayerStart",
+        BoxComponent=object, ScopedEditorTransaction=Transaction,
+        get_editor_subsystem=lambda cls: sub,
+        load_asset=lambda p: "asset:" + p,
+        AppMsgType=types.SimpleNamespace(OK="OK", YES_NO="YES_NO"), AppReturnType=types.SimpleNamespace(YES="YES", NO="NO"),
+        EditorDialog=types.SimpleNamespace(show_message=lambda t, m, k: log["dialogs"].append(m) or answer),
+        log=lambda m: None, log_warning=lambda m: log["warnings"].append(m),
+        AssetToolsHelpers=types.SimpleNamespace(get_asset_tools=lambda: types.SimpleNamespace(create_asset=lambda *a: "mi:" + a[0])),
+        EditorAssetLibrary=types.SimpleNamespace(does_asset_exist=lambda p: False, save_loaded_asset=lambda a: True),
+        MaterialEditingLibrary=types.SimpleNamespace(set_material_instance_parent=lambda *a: None,
+                                                     set_material_instance_vector_parameter_value=lambda *a: True),
+        MaterialInstanceConstant=object, MaterialInstanceConstantFactoryNew=lambda: None,
+    )
+    return u, world, log
+
+
+def test_build_spawns_everything_in_one_transaction_and_replaces_on_rebuild(tmp_path):
+    ue = _module()
+    plan_path = str(_project(tmp_path))
+    ue.unreal, world, log = _fake_unreal()
+    assert ue.build(plan_path) == 7
+    plan, data, _ = ue.load_job(plan_path)
+    assert len(world) == len(data["parts"]) + len(data["doors"]) + 1 and log["transactions"] == 1
+    walls = [a for a in world if a.label.endswith("Wall_N_1")]
+    assert walls and walls[0].material == "mi:MI_Blockout_Wall" and walls[0].scale
+    assert sum(1 for a in world if a.kind == "TriggerBox" and a.extent) == len(data["doors"])
+    assert sum(a.kind == "PlayerStart" for a in world) == 1
+    before = len(world)
+    assert ue.build(plan_path) == 7                      # rebuild: asks, removes the old actors, builds again
+    assert len(world) == before and log["destroyed"] == before and any("Replace them?" in m for m in log["dialogs"])
+
+
+def test_build_keeps_existing_blockout_when_replace_is_declined(tmp_path):
+    ue = _module()
+    plan_path = str(_project(tmp_path))
+    ue.unreal, world, log = _fake_unreal(answer="NO")
+    ue.build(plan_path)          # first build: nothing to replace, no question
+    n = len(world)
+    assert ue.build(plan_path) == 0 and len(world) == n and log["destroyed"] == 0
+
+
+def test_build_reports_why_it_did_not_build(tmp_path):
+    ue = _module()
+    plan_path = str(_project(tmp_path, approve=False))
+    ue.unreal, world, log = _fake_unreal()
+    assert ue.build(plan_path) == 0 and not world and "not approved" in log["dialogs"][0]
