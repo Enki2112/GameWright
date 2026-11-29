@@ -8,7 +8,7 @@ in the .plan.json or press Approve in the engine plugin).
 import argparse
 import os
 
-from . import gdd_reader, gdd_lint, layout2d
+from . import blockout, gdd_reader, gdd_lint, layout2d
 from .gamespec import GameSpec, merge
 
 
@@ -87,6 +87,7 @@ def main(argv=None):
                 "approval cleared: the plan changed, review and approve it again" if previous.approved else "draft")
             print("{}: kept {} hand-placed room(s) and your metrics; {}".format(L.id, kept, state))
         plan.save(plan_path)
+        blockout.save(plan, os.path.join(a.out, L.id + ".blockout.json"))
         with open(os.path.join(a.out, L.id + ".plan.svg"), "w", encoding="utf-8") as f:
             f.write(layout2d.render_svg(plan, spec, "{} · {}".format(spec.title, L.name)))
         with open(os.path.join(a.out, L.id + ".elevation.svg"), "w", encoding="utf-8") as f:

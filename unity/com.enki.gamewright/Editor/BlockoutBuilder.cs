@@ -1,58 +1,128 @@
 using System;
+using System.Globalization;
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 
 namespace Enki.GameWright.Editor
 {
-    /// <summary>Grey-box blockout from an approved *.plan.json (metres; plan X → Unity X, plan Y → Unity -Z).</summary>
+    /// <summary>
+    /// Grey-box blockout from an approved *.plan.json and the matching *.blockout.json the GameWright CLI writes
+    /// (gamewright/blockout.py: rooms, walls split around door openings, lintels, corridors with closed corners).
+    /// Plan space is metres, x right, y down the page, z up; Unity position = (x, z, -y).
+    /// With ProBuilder installed every part is an editable ProBuilder mesh (see ProBuilder/ProBuilderBoxes.cs);
+    /// without it, plain cubes.
+    /// </summary>
     public static class BlockoutBuilder
     {
-        [Serializable] class Room { public string id, name, kind; public float x, y, w, d, height; public int floor; public string[] tags; public string music; }
-        [Serializable] class Corridor { public string a, b; public float width; public int floor; public float[][] points; }
-        [Serializable] class Plan { public string level; public Room[] rooms; public bool approved; }
+        [Serializable] class Room { public string id, name, kind; public double x, y, w, d, height; public int floor; public string[] tags; }
+        [Serializable] class Metrics { public double door_w = 1.2, corridor_w = 2.4; }
+        [Serializable] class Plan { public string level; public Room[] rooms; public Metrics metrics; public bool approved; }
+        [Serializable] class Part { public string group, name, kind, room, to, side; public float[] center, size; }
+        [Serializable] class Blockout { public string level, signature; public Part[] parts, doors; public float[] player_start; }
 
-        const float FloorHeight = 3.6f, Wall = 0.2f;
+        /// <summary>Makes one box of the given size (centred pivot). Replaced by the ProBuilder factory when ProBuilder is installed.</summary>
+        public static Func<string, Vector3, Material, GameObject> BoxFactory = CubeBox;
+        public static string BoxKind = "cubes";
 
         public static void Build(string planPath)
         {
-            var json = File.ReadAllText(planPath);
-            var plan = JsonUtility.FromJson<Plan>(json);
-            if (!plan.approved) { EditorUtility.DisplayDialog("GameWright", "Approve the 2D plan first.", "OK"); return; }
-            var root = new GameObject("Blockout_" + plan.level);
-            Undo.RegisterCreatedObjectUndo(root, "GameWright Blockout");
-            var pipe = GameWrightUtil.Pipeline();
-            var mat = new Material(Shader.Find(pipe == "hdrp" ? "HDRP/Lit" : pipe == "urp" ? "Universal Render Pipeline/Lit" : "Standard"))
-            { color = new Color(.62f, .64f, .67f), name = "M_Blockout" };
-            foreach (var r in plan.rooms)
+            var plan = JsonUtility.FromJson<Plan>(File.ReadAllText(planPath));
+            if (plan == null || plan.rooms == null) { Fail("Could not read " + Path.GetFileName(planPath) + "."); return; }
+            if (!plan.approved) { Fail("Approve the 2D plan first."); return; }
+
+            var dataPath = planPath.Substring(0, planPath.Length - ".plan.json".Length) + ".blockout.json";
+            if (!File.Exists(dataPath)) { Fail("No " + Path.GetFileName(dataPath) + " next to the plan. Run the GameWright CLI to generate it."); return; }
+            var data = JsonUtility.FromJson<Blockout>(File.ReadAllText(dataPath));
+            if (data == null || data.parts == null) { Fail("Could not read " + Path.GetFileName(dataPath) + "."); return; }
+            if (data.signature != Signature(plan))
             {
-                var g = new GameObject(r.name);
-                g.transform.SetParent(root.transform);
-                float y0 = r.floor * FloorHeight;
-                var c = new Vector3(r.x + r.w / 2f, y0, -(r.y + r.d / 2f));
-                Box(g, "Floor", c + Vector3.down * 0.1f, new Vector3(r.w, 0.2f, r.d), mat);
-                if (r.kind != "outdoor")
-                {
-                    Box(g, "Wall_N", c + new Vector3(0, r.height / 2f, r.d / 2f), new Vector3(r.w, r.height, Wall), mat);
-                    Box(g, "Wall_S", c + new Vector3(0, r.height / 2f, -r.d / 2f), new Vector3(r.w, r.height, Wall), mat);
-                    Box(g, "Wall_E", c + new Vector3(r.w / 2f, r.height / 2f, 0), new Vector3(Wall, r.height, r.d), mat);
-                    Box(g, "Wall_W", c + new Vector3(-r.w / 2f, r.height / 2f, 0), new Vector3(Wall, r.height, r.d), mat);
-                }
-                if (Array.IndexOf(r.tags ?? new string[0], "start") >= 0) new GameObject("PlayerStart").transform.SetPositionAndRotation(c + Vector3.up * 0.1f, Quaternion.identity);
+                Fail(Path.GetFileName(dataPath) + " was made from a different version of this plan (rooms or door/corridor widths changed). " +
+                     "Run the GameWright CLI again so the blockout matches what you approved.");
+                return;
             }
-            // Corridors and door openings are cut by the next pass (CSG/ProBuilder) — see docs/SPEC.md stage 4.
+
+            var rootName = "Blockout_" + plan.level;
+            var existing = GameObject.Find(rootName);
+            if (existing != null)
+            {
+                if (!EditorUtility.DisplayDialog("GameWright", rootName + " already exists in the scene. Replace it?", "Replace", "Cancel")) return;
+                Undo.DestroyObjectImmediate(existing);
+            }
+
+            var root = new GameObject(rootName);
+            Undo.RegisterCreatedObjectUndo(root, "GameWright Blockout");
+            var mats = new System.Collections.Generic.Dictionary<string, Material>
+            {
+                ["floor"] = Mat("M_Blockout_Floor", new Color(.46f, .48f, .52f)),
+                ["wall"] = Mat("M_Blockout_Wall", new Color(.66f, .68f, .71f)),
+                ["lintel"] = Mat("M_Blockout_Lintel", new Color(.58f, .60f, .64f)),
+            };
+            var names = plan.rooms.ToDictionary(r => r.id, r => r.name);
+            var groups = new System.Collections.Generic.Dictionary<string, Transform>();
+            Transform Group(string id)
+            {
+                if (groups.TryGetValue(id, out var t)) return t;
+                t = new GameObject(names.TryGetValue(id, out var n) ? n : id).transform;
+                t.SetParent(root.transform, false);
+                return groups[id] = t;
+            }
+
+            foreach (var p in data.parts)
+            {
+                var size = ToUnitySize(p.size);
+                if (size.x <= 0f || size.y <= 0f || size.z <= 0f) continue;
+                var go = BoxFactory(p.name, size, mats.TryGetValue(p.kind, out var m) ? m : mats["wall"]);
+                go.transform.SetParent(Group(p.group), false);
+                go.transform.position = ToUnity(p.center);
+            }
+            foreach (var d in data.doors ?? new Part[0])
+            {
+                // Opening marker for the Wire stage (door logic, triggers); a trigger volume, never solid.
+                var go = new GameObject(names.TryGetValue(d.to ?? "", out var to) ? "Door_to_" + to : d.name);
+                go.transform.SetParent(Group(d.room ?? d.group), false);
+                go.transform.position = ToUnity(d.center);
+                var col = go.AddComponent<BoxCollider>();
+                col.size = ToUnitySize(d.size);
+                col.isTrigger = true;
+            }
+            if (data.player_start != null && data.player_start.Length == 3)
+            {
+                var start = new GameObject("PlayerStart");
+                start.transform.SetParent(root.transform, false);
+                start.transform.position = ToUnity(data.player_start) + Vector3.up * 0.1f;
+            }
+
             Selection.activeGameObject = root;
-            Debug.Log("[GameWright] Blockout built for " + plan.level + " (" + plan.rooms.Length + " rooms). Doors/corridors: next pass.");
+            Debug.Log(string.Format("[GameWright] Blockout built for {0}: {1} rooms, {2} parts ({3}), {4} door openings. Stairs between floors are not built yet.",
+                plan.level, plan.rooms.Length, data.parts.Length, BoxKind, data.doors?.Length ?? 0));
         }
 
-        static void Box(GameObject parent, string name, Vector3 centre, Vector3 size, Material m)
+        /// <summary>Same text as gamewright/blockout.py signature(): rooms then door/corridor widths, 3 decimals, invariant culture.</summary>
+        static string Signature(Plan plan)
+        {
+            string F(double v) => (v == 0 ? 0.0 : v).ToString("F3", CultureInfo.InvariantCulture);
+            var m = plan.metrics ?? new Metrics();
+            var rooms = string.Join(";", plan.rooms.Select(r => string.Format(CultureInfo.InvariantCulture, "{0}:{1},{2},{3},{4},{5},{6}",
+                r.id, F(r.x), F(r.y), F(r.w), F(r.d), r.floor, F(r.height))));
+            return rooms + "|" + F(m.door_w) + "," + F(m.corridor_w);
+        }
+
+        static Vector3 ToUnity(float[] v) => new Vector3(v[0], v[2], -v[1]);
+        static Vector3 ToUnitySize(float[] v) => new Vector3(v[0], v[2], v[1]);
+
+        static Material Mat(string name, Color c) => new Material(Shader.Find(GameWrightUtil.LitShader())) { color = c, name = name };
+
+        static GameObject CubeBox(string name, Vector3 size, Material m)
         {
             var b = GameObject.CreatePrimitive(PrimitiveType.Cube);
             b.name = name;
-            b.transform.SetParent(parent.transform);
-            b.transform.position = centre;
             b.transform.localScale = size;
             b.GetComponent<Renderer>().sharedMaterial = m;
+            return b;
         }
+
+        static void Fail(string message) => EditorUtility.DisplayDialog("GameWright", message, "OK");
     }
 }

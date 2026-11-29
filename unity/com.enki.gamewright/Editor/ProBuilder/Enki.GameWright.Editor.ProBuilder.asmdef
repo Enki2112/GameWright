@@ -1,0 +1,22 @@
+{
+  "name": "Enki.GameWright.Editor.ProBuilder",
+  "rootNamespace": "Enki.GameWright.Editor.ProBuilderSupport",
+  "references": [
+    "Enki.GameWright.Editor",
+    "Unity.ProBuilder"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "defineConstraints": [
+    "GAMEWRIGHT_PROBUILDER"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.unity.probuilder",
+      "expression": "5.0.0",
+      "define": "GAMEWRIGHT_PROBUILDER"
+    }
+  ],
+  "autoReferenced": false
+}

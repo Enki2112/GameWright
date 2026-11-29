@@ -234,7 +234,7 @@ namespace Enki.GameWright.Editor
                         }
                         using (new EditorGUI.DisabledScope(!approved))
                         {
-                            if (GUILayout.Button(C("Blockout", "blockout", "Build grey-box rooms, corridors and stairs from the approved plan"),
+                            if (GUILayout.Button(C("Blockout", "blockout", "Build grey-box rooms, walls with door openings and corridors from the approved plan (ProBuilder meshes when ProBuilder is installed)"),
                                     EditorStyles.miniButtonRight, GUILayout.Width(Classic ? 88 : 64)))
                                 BlockoutBuilder.Build(p);
                         }
