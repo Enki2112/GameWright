@@ -85,7 +85,19 @@ class _Actor:
     def __init__(self, world, kind, loc):
         self.kind, self.loc, self.label, self.folder, self.scale, self.material, self.extent = kind, loc.v, "", "", None, None, None
         self.static_mesh_component = types.SimpleNamespace(set_material=lambda i, m: setattr(self, "material", m))
+        self.light = {}
+        comp = types.SimpleNamespace(set_intensity=lambda v: self.light.__setitem__("intensity", v),
+                                     set_light_color=lambda c: self.light.__setitem__("color", c),
+                                     set_attenuation_radius=lambda v: self.light.__setitem__("radius", v),
+                                     set_cast_shadows=lambda v: self.light.__setitem__("shadows", v),
+                                     set_fog_density=lambda v: self.light.__setitem__("fog", v))
+        self.point_light_component = self.light_component = self.component = comp
+        self.niagara_component = types.SimpleNamespace(set_asset=lambda a: self.light.__setitem__("asset", a))
+        self.rotation = None
         world.append(self)
+
+    def set_actor_rotation(self, r, sweep):
+        self.rotation = r
 
     def set_actor_label(self, s):
         self.label = s
@@ -182,6 +194,8 @@ def _fake_unreal(answer="YES"):
         MaterialInstanceConstant=object, MaterialInstanceConstantFactoryNew=lambda: None,
         NavMeshBoundsVolume="NavMeshBoundsVolume", RecastNavMesh=_Recast, UnrealEditorSubsystem=object,
         NavLinkProxy="NavLinkProxy", NavigationLink=_Link, NavLinkDirection=types.SimpleNamespace(BOTH_WAYS="both"),
+        PointLight="PointLight", DirectionalLight="DirectionalLight", SkyLight="SkyLight", SkyAtmosphere="SkyAtmosphere",
+        ExponentialHeightFog="ExponentialHeightFog", NiagaraActor="NiagaraActor", Rotator=lambda *r: r,
         SystemLibrary=types.SimpleNamespace(execute_console_command=lambda w, c: log["console"].append(c)),
         NavigationSystemV1=types.SimpleNamespace(find_path_to_location_synchronously=lambda w, a, b: log["paths"].append(b.v) or _Path(b.v)),
         Paths=types.SimpleNamespace(project_dir=lambda: "", convert_relative_path_to_full=lambda p: log.get("project", p)),
@@ -196,7 +210,8 @@ def test_build_spawns_everything_in_one_transaction_and_replaces_on_rebuild(tmp_
     ue.unreal, world, log = _fake_unreal()
     assert ue.build(plan_path) == 7
     plan, data, _ = ue.load_job(plan_path)
-    assert len(world) == len(data["parts"]) + len(data["doors"]) + 2 + len(data["nav"]["links"]) and log["transactions"] == 1   # + start, bounds, links
+    extra = len(ue.atmosphere_actions(plan, data)) + 1               # + SkyAtmosphere beside the sky light
+    assert len(world) == len(data["parts"]) + len(data["doors"]) + 2 + len(data["nav"]["links"]) + extra and log["transactions"] == 1
     walls = [a for a in world if a.label.endswith("Wall_N_1")]
     assert walls and walls[0].material == "mi:MI_Blockout_Wall" and walls[0].scale
     assert sum(1 for a in world if a.kind == "TriggerBox" and a.extent) == len(data["doors"])
@@ -270,3 +285,25 @@ def test_build_adds_a_two_way_link_proxy_per_door_and_stair(tmp_path):
         assert all(abs(p - q * 100) < 1e-6 for p, q in zip(start, l["start"]))
         assert all(abs(p - q * 100) < 1e-6 for p, q in zip(end, l["end"]))
         assert a.folder.endswith("/NavMesh Links") and a.label == "NavLink_" + l["name"]
+
+
+def test_build_lights_rooms_and_places_vfx_placeholders(tmp_path):
+    ue = _module()
+    plan_path = str(_project(tmp_path))
+    ue.unreal, world, log = _fake_unreal()
+    ue.build(plan_path)
+    plan, data, _ = ue.load_job(plan_path)
+    points = [a for a in world if getattr(a, "kind", None) == "PointLight"]
+    assert len(points) == len(data["atmosphere"]["lights"])
+    hall = [a for a in points if a.label.startswith("Server Hall")]
+    combat = tuple(next(l["color"] for l in data["atmosphere"]["lights"] if l["room"] == "server_hall"))
+    assert hall and all(a.light["color"][:3] == combat for a in hall)          # Server Hall is in the Combat zone
+    assert sum(1 for a in points if a.light["shadows"]) == sum(1 for l in data["atmosphere"]["lights"] if l["shadows"])
+    sun = next(a for a in world if getattr(a, "kind", None) == "DirectionalLight")
+    assert sun.rotation[1] < 0
+    assert any(getattr(a, "kind", None) == "ExponentialHeightFog" for a in world)
+    vfx = [a for a in world if getattr(a, "kind", None) == "NiagaraActor"]
+    assert len(vfx) == len(data["atmosphere"]["vfx"]) and all(a.folder.endswith("/VFX") for a in vfx)
+    assert any("Niagara system" in w and "NS_ObjectiveBeacon" in w for w in log["warnings"])
+    marker = next(x for x in ue.atmosphere_actions(plan, data) if x["type"] == "vfx" and "Security Office" in x["label"])
+    assert marker["asset"].endswith("NS_ObjectiveMarker")

@@ -21,6 +21,7 @@ import json
 import math
 from typing import Dict, List, Optional, Tuple
 
+from . import atmosphere
 from .layout2d import Plan, PlacedRoom
 
 FLOOR_HEIGHT = 3.6     # storey height used by the planner's elevation and the engine builders
@@ -211,6 +212,7 @@ def build(plan: Plan) -> dict:
         "stairs": [list(s) for s in plan.stairs],
         "warnings": warnings,
         "nav": dict(_nav(plan, parts, footprints), links=_door_links(doors) + stair_links),
+        "atmosphere": atmosphere.build(plan, footprints),
         "player_start": [starts[0].cx, starts[0].cy, starts[0].floor * FLOOR_HEIGHT] if starts else None,
     }
 

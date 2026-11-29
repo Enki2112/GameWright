@@ -25,7 +25,7 @@ namespace Enki.GameWright.Editor
         [Serializable] class NavRoom { public string id, name; public float[] point; }
         [Serializable] class NavLink { public string name, kind, room, to; public float[] start, end; public float width; }
         [Serializable] class Nav { public NavAgent agent; public string start; public NavRoom[] rooms; public NavLink[] links; }
-        [Serializable] class Blockout { public string level, signature; public Part[] parts, doors; public float[] player_start; public string[] warnings; public Nav nav; }
+        [Serializable] class Blockout { public string level, signature; public Part[] parts, doors; public float[] player_start; public string[] warnings; public Nav nav; public AtmosphereBuilder.Atmosphere atmosphere; }
 
         /// <summary>Makes one box of the given size (centred pivot). Replaced by the ProBuilder factory when ProBuilder is installed.</summary>
         public static Func<string, Vector3, Material, GameObject> BoxFactory = CubeBox;
@@ -117,6 +117,7 @@ namespace Enki.GameWright.Editor
             foreach (var w in data.warnings ?? new string[0]) Debug.LogWarning("[GameWright] " + w);
             Debug.Log(string.Format("[GameWright] Blockout built for {0}: {1} rooms, {2} parts ({3}), {4} door openings, {5} stair flight(s).",
                 plan.level, plan.rooms.Length, data.parts.Length, BoxKind, data.doors?.Length ?? 0, data.parts.Count(p => p.kind == "stair" && p.name.EndsWith("_01"))));
+            Debug.Log("[GameWright] Lighting and VFX: " + AtmosphereBuilder.Build(root, data.atmosphere, names) + ".");
             BakeAndCheck(root, plan.level, data.nav);
         }
 

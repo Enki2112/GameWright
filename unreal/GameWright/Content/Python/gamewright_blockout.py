@@ -112,6 +112,38 @@ def nav_links(data):
     return out
 
 
+POINT_CD = 15.0             # candela for a relative intensity of 1 (a normally lit interior)
+SUN_LUX = 10.0
+VFX_DIR = "/Game/GameWright/VFX"
+
+
+def atmosphere_actions(plan, data):
+    """Lights, sun, sky, fog and VFX to spawn, from blockout.json "atmosphere" (cm, Unreal units)."""
+    atm = data.get("atmosphere") or {}
+    names = {r["id"]: r["name"] for r in plan.get("rooms", [])}
+    root = "GameWright/Blockout_" + plan["level"]
+    out = []
+    for l in atm.get("lights", []):
+        out.append({"type": "point_light", "label": "{} {}".format(names.get(l["room"], l["room"]), l["name"]),
+                    "folder": root + "/Lighting", "location": _ue(l["position"]), "radius": l["range"] * CM,
+                    "intensity": l["intensity"] * POINT_CD, "color": tuple(l["color"]), "shadows": bool(l["shadows"])})
+    sun = atm.get("sun")
+    if sun:
+        out.append({"type": "sun", "label": "Sun", "folder": root + "/Lighting", "location": (0.0, 0.0, 2000.0),
+                    "rotation": (0.0, sun["pitch"], sun["yaw"]), "intensity": sun["intensity"] * SUN_LUX, "color": tuple(sun["color"])})
+        out.append({"type": "sky", "label": "Sky", "folder": root + "/Lighting", "location": (0.0, 0.0, 2200.0)})
+    moods = {v["mood"] for v in atm.get("moods", {}).values()}
+    if moods & {"boss", "outdoor"}:
+        out.append({"type": "fog", "label": "Height Fog", "folder": root + "/Lighting", "location": (0.0, 0.0, 0.0),
+                    "density": 0.035 if "boss" in moods else 0.015})
+    for v in atm.get("vfx", []):
+        kind = v["kind"].rstrip("0123456789").rstrip("_") if v["kind"].startswith("objective_marker") else v["kind"]
+        out.append({"type": "vfx", "label": "{} {}".format(names.get(v["room"], v["room"]), v["name"]), "folder": root + "/VFX",
+                    "location": _ue(v["position"]), "scale": tuple(x for x in v["size"]), "kind": kind,
+                    "asset": "{}/NS_{}".format(VFX_DIR, "".join(w.title() for w in kind.split("_")))})
+    return out
+
+
 def nav_targets(plan, data):
     """(start room name, start point) and [(room name, point)] in cm, 50 cm above each room's floor centre."""
     nav = data["nav"]
@@ -183,6 +215,54 @@ def _bake(plan, data, root):
     unreal.SystemLibrary.execute_console_command(_world(), "RebuildNavigation")
     unreal.log("[GameWright] NavMesh build started for {}. When it finishes, run Tools > GameWright: Check NavMesh.".format(plan["level"]))
     return True
+
+
+def _atmosphere(plan, data):
+    """Spawn lights, sun/sky/fog and VFX placeholders. Returns (lights, vfx with a system, vfx placeholders)."""
+    lights = with_system = 0
+    missing = []
+    for a in atmosphere_actions(plan, data):
+        t = a["type"]
+        if t == "point_light":
+            actor = _spawn_class(unreal.PointLight, a["location"])
+            c = actor.point_light_component
+            c.set_intensity(a["intensity"])
+            c.set_light_color(unreal.LinearColor(a["color"][0], a["color"][1], a["color"][2], 1.0))
+            c.set_attenuation_radius(a["radius"])
+            c.set_cast_shadows(a["shadows"])
+            lights += 1
+        elif t == "sun":
+            actor = _spawn_class(unreal.DirectionalLight, a["location"])
+            actor.set_actor_rotation(unreal.Rotator(*a["rotation"]), False)
+            c = actor.light_component
+            c.set_intensity(a["intensity"])
+            c.set_light_color(unreal.LinearColor(a["color"][0], a["color"][1], a["color"][2], 1.0))
+        elif t == "sky":
+            actor = _spawn_class(unreal.SkyLight, a["location"])
+            try:
+                _spawn_class(unreal.SkyAtmosphere, a["location"]).set_folder_path(a["folder"])
+            except Exception:
+                pass
+        elif t == "fog":
+            actor = _spawn_class(unreal.ExponentialHeightFog, a["location"])
+            try:
+                actor.component.set_fog_density(a["density"])
+            except Exception:
+                pass
+        else:
+            actor = _spawn_class(unreal.NiagaraActor, a["location"])
+            asset = unreal.load_asset(a["asset"]) if unreal.EditorAssetLibrary.does_asset_exist(a["asset"]) else None
+            if asset is not None:
+                actor.niagara_component.set_asset(asset)
+                with_system += 1
+            else:
+                missing.append(a["asset"])
+        actor.set_actor_label(a["label"])
+        actor.set_folder_path(a["folder"])
+    if missing:
+        unreal.log_warning("[GameWright] VFX placeholders without a Niagara system (create these or assign your own in Dress): "
+                           + ", ".join(sorted(set(missing))))
+    return lights, with_system, len(missing)
 
 
 def check_navigation():
@@ -297,12 +377,14 @@ def build(plan_path):
                 actor = _spawn_class(unreal.PlayerStart, act["location"])
             actor.set_actor_label(act["label"])
             actor.set_folder_path(act["folder"])
+        lit, vfx_ok, vfx_todo = _atmosphere(plan, data)
         _bake(plan, data, root)          # inside the transaction, so one undo removes the bounds volume too
     for w in data.get("warnings", []):
         unreal.log_warning("[GameWright] " + w)
     flights = sum(1 for p in data.get("parts", []) if p["kind"] == "stair" and p["name"].endswith("_01"))
-    unreal.log("[GameWright] Blockout built for {}: {} rooms, {} parts, {} door openings, {} stair flight(s).".format(
-        plan["level"], len(plan.get("rooms", [])), len(data.get("parts", [])), len(data.get("doors", [])), flights))
+    unreal.log("[GameWright] Blockout built for {}: {} rooms, {} parts, {} door openings, {} stair flight(s), {} lights, "
+               "{} VFX ({} need a Niagara system).".format(plan["level"], len(plan.get("rooms", [])), len(data.get("parts", [])),
+                                                         len(data.get("doors", [])), flights, lit, vfx_ok + vfx_todo, vfx_todo))
     return len(plan.get("rooms", []))
 
 
