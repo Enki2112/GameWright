@@ -129,7 +129,13 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .toolbar h1 { margin: 0; font: 600 17px/1.2 var(--font-display); text-wrap: balance; }
 .toolbar .sub { color: var(--muted); font-size: 12px; }
 .toolbar .grow { flex: 1; }
-select, input[type=number] { height: 28px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); padding: 0 8px; }
+select, input[type=number], input[type=text] { height: 28px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); padding: 0 8px; }
+.tpl { padding: 12px; border-bottom: 1px solid var(--line-soft); background: rgba(76, 125, 255, .05); }
+.tpl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 10px; }
+.tpl-grid label { display: grid; gap: 3px; font-size: 11.5px; color: var(--muted); min-width: 0; }
+.tpl-grid label.wide { grid-column: 1 / -1; }
+.tpl-grid select, .tpl-grid input { width: 100%; min-width: 0; }
+.tpl .hint { margin: 10px 0 0; }
 input[type=number] { width: 100%; font-family: var(--font-mono); font-size: 12.5px; }
 .field { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .mapwrap { position: relative; overflow: hidden; border-radius: 0 0 var(--r) var(--r); }
@@ -218,7 +224,27 @@ dialog .card-h { justify-content: space-between; }
         <h2><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAACbklEQVR4nNSXQU8TQRTH35sFgRZTtOkSG4sxarxruRgTMVob+g08eFO+gh/Agxe+gDdPJsaLHoRQkejZ4FFJ0HAotNgtVK1dbLe7z7d1xUY721m7WvkfZib7Zmd+++bNzFsBA5aAAWvIz7i1Y6aEg6dAQQLtqWY8+iiFuAcBhDJDtUoTey2zwk0NFEVERjIRZQZsqL4jXQKe/LTq5OTVPHGiVKkvFokioKghxX5zCGIdpAA0x+V1D+MyVOoLBaJZleVQBXh9LDG2KjNuGeZsG4Soyl44whCXhGEul8uU1XX84jNuuLsAAavsjfl2G+FCC80VhhiHfgHo5zJ3H4S+27lIclRPc3PTM023wHzPnhF9AQwTOX52Qii7NX/1qOt+bh7fNyLopY+ti7J3lWLAcof2UfTQ2H2zWRcOYKe7XW/cagNazRr0A8DT+3oqFsNdruY7nxWNeho8AL/3B34U/993wa+ipWspaAr/u0HDd5hb3ISwAejZ1Rg0cIP3nP/x7JDNfeMlCBkgkKxhUu2qDICZ5U+8BCd7LoH4uoa5F5+LBoQL0IbI5gtcFSBEBQvCpxm+8fCsbyeEt5jLP4SwASifSYIlHvTu6ILOvAw/CI/uGvAhvgK9kxQbJms70HkfhAGA6VWLqyuq/VWD8OCchEQMu5C9x60zXcw1QPs25p6/gYBSj4Gl7CSXN6WJtKPlufxrAOe2zz8+PLF+947WMKZ+n3vENE/c2CgZT2Z+PCNw9rcre0+a0EgTDe8+fwXhKM3/C12TWmkQjmoRNw23oX/ZIyIiTel9U60gv2YyaWSv6fr4NvwJwL/QwM+BbwAAAP//3Xg/qgAAAAZJREFUAwAl5NC3W1ivLgAAAABJRU5ErkJggg==" alt="">Game design document</h2>
         <span class="grow"></span>
         <button class="btn ghost sm" id="btnSample" type="button">Load sample</button>
+        <button class="btn sm" id="btnTpl" type="button" aria-expanded="false" aria-controls="tplPanel"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAC4ElEQVR4nOxXTUtUYRQ+Z2YcdcaytASFilxEFPiFhYR9qSRNRm2qRUREu4JaFAT+gaBd1A8IdGUSFOZHhRmpgVQq1KLFQESNU6Og5szk5H1Pz70j5uSo751GZuMDcz/OPee8z3nPx53roAzDQRnGOoGME3DRGkI66kuJXVdxtYuY+xDvffZ1zf43AWk74yTPVAWJY8PyWoYHi7biYjMRw4iaICvD/cWUCUh3YzHNyR2iqdNwnkcsK2ib2V3y/NS/Am0C0tlQicUHsHAupRFaBOTlERdFnA+wk7kkMoPg7iL6QZpzRpa3Qgqc3IJNKFgkfJwSAYq6D+FYFmfD9ezrGdIxk866/URZV6wiFHpFDue91AgQV8Y90jif1FvcsvL1+nG6sZKO3hwQUfMXaW9bPQIs7+Nn3oRirKE0gnWU4kWY/Y7MOkhWhKx+UiR/hM8+NMgmtAhYJLobq8hAGxLnJFcAMbPKOXaTT/QFSRPaBOZJ7MUsaEcqdi+vRBH8DqBYRyndBCz/ApuOuhLM+B0YxW5L6ELPKz6IFr2Gpx5ojVA4v1onJbYJrEiuq6GWlPN13LOqZd/zgdVs0vo65uMv+rFFk9aN4iodmyV9HZyI1BiGXMDW7MT+BMgh7SWFed2kj7hPZq3gEggEQtHzSqlWXpwYxZcDP8K3S4q8zas5k6fHMLLxlrQIqLekgYWlRMQxFgoHwXwrqtiPPn8CcQUbsaNZET95v3ddyhkf/JzUy5IipGEKb9xnqwiDk79K1W/DbwmFzxUXedoCIp6C/lsz2dOjdop1FtFUc9OzDzrKC3nKMlTsr1h5zWPuJLnJHj6Rg8t1FzeREBlyja2nUvR6FHVg/p1qZGN2u5mCnKnhZu/XR2+SenEh6rnYF2rqDcBOyAYSCIyFooeVqB44yU5Uk4/FW7zlzGx71tsiYOLbRGQbK3UdBbUHtyE005CbPS2FhTxNa4C0TsJUsP5llHECfwAAAP//4GdUHgAAAAZJREFUAwDNMAKja8co9QAAAABJRU5ErkJggg==" alt="">Template</button>
         <label class="btn sm" for="fileIn">Open .md<input type="file" id="fileIn" accept=".md,.markdown,.txt,text/markdown,text/plain"></label>
+      </div>
+      <div class="tpl" id="tplPanel" hidden>
+        <div class="tpl-grid">
+          <label for="tplKind">Layout<select id="tplKind">
+            <option value="hub">Hub and wings</option><option value="linear">Linear with side rooms</option>
+            <option value="arena">Boss arena</option><option value="loop">Loop</option><option value="tower">Tower (multi-floor)</option>
+          </select></label>
+          <label for="tplRooms">Rooms<input type="number" id="tplRooms" min="3" max="14" value="6"></label>
+          <label for="tplFloors" id="tplFloorsField">Floors<input type="number" id="tplFloors" min="2" max="6" value="3"></label>
+          <label for="tplSeed">Seed<input type="number" id="tplSeed" min="0" value="1"></label>
+          <label for="tplScale">Room size<select id="tplScale"><option value="0.8">Compact</option><option value="1" selected>Standard</option><option value="1.25">Roomy</option></select></label>
+          <label for="tplName" class="wide">Level name<input type="text" id="tplName" placeholder="Optional, e.g. Research Wing"></label>
+        </div>
+        <p class="hint" id="tplDesc"></p>
+        <div class="actions">
+          <button class="btn primary sm" id="btnTplAdd" type="button">Add level to GDD</button>
+          <button class="btn sm" id="btnTplReroll" type="button" disabled>Try another seed</button>
+          <button class="btn ghost sm" id="btnTplClose" type="button">Close</button>
+        </div>
       </div>
       <div class="parsed" id="parsed"></div>
       <textarea id="md" spellcheck="false" aria-label="GDD Markdown"></textarea>
@@ -788,7 +814,151 @@ const GW = (() => {
     return JSON.stringify(d, null, 2);
   }
 
-  return { slug, read, lint, needsFromText, suggest, planLevel, planJson, findLevel, findRoom, DEFAULT_METRICS, ZONE_COLOURS, CATALOG, cx, cy, overlaps };
+  // ------------------------------------------------------------------ level templates (port of gamewright/templates.py)
+  const T_KINDS = ["hub", "linear", "arena", "loop", "tower"];
+  const T_NAMES = ["Atrium", "Archive", "Workshop", "Barracks", "Vault", "Laboratory", "Storeroom", "Control Room", "Gallery",
+    "Chapel", "Armory", "Garden", "Library", "Mess Hall", "Generator Room", "Observatory", "Infirmary",
+    "Cellar", "Foundry", "Courtroom", "Cistern", "Kitchen", "Dormitory", "Server Room", "Pump Room", "Shrine"];
+  const rh = x => Math.floor(x + 0.5);   // round half up, as templates._r
+  const mulberry32 = seed => {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  };
+  function tLevel(seed) {
+    const rnd = mulberry32(seed);
+    const int = (lo, hi) => lo + Math.floor(rnd() * (hi - lo + 1));
+    const names = [...T_NAMES];
+    for (let i = names.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [names[i], names[j]] = [names[j], names[i]]; }
+    const L = { rooms: [], int };
+    L.name = () => names.length ? names.shift() : "Room " + (L.rooms.length + 1);
+    L.room = (name, w, d, h = 3, floor = 0, tags = [], kind = "") => { const r = { name, w, d, h, floor, tags: [...tags], kind, links: [] }; L.rooms.push(r); return r; };
+    L.size = (scale = 1) => { const w = int(6, 14), d = int(5, 12); return [Math.max(4, rh(w * scale)), Math.max(4, rh(d * scale))]; };
+    L.link = (a, b) => { if (!a.links.includes(b.name) && !b.links.includes(a.name)) a.links.push(b.name); };
+    return L;
+  }
+  const T_GEN = {
+    hub(L, rooms, floors, scale) {
+      const entry = L.room("Entry", 6, 4, 3, 0, ["start"]);
+      const hub = L.room("Central Hub", Math.max(12, rh(16 * scale)), Math.max(12, rh(16 * scale)), 5);
+      L.link(entry, hub);
+      const wings = Math.max(1, Math.min(rooms - 2, 6));
+      for (let i = 0; i < wings; i++) {
+        const [w, d] = L.size(scale);
+        const name = L.name();
+        L.link(hub, L.room(name, w, d, L.int(3, 4), 0, i === wings - 1 ? ["goal"] : []));
+      }
+    },
+    linear(L, rooms, floors, scale) {
+      const main = Math.max(2, rooms - Math.max(0, Math.floor((rooms - 2) / 3)));
+      const chain = [];
+      for (let i = 0; i < main; i++) {
+        const [w, d] = L.size(scale);
+        const tags = i === 0 ? ["start"] : i === main - 1 ? ["goal"] : i === Math.floor(main / 2) ? ["checkpoint"] : [];
+        const name = i === 0 ? "Entrance" : L.name();
+        const r = L.room(name, i ? w : 6, i ? d : 5, L.int(3, 4), 0, tags);
+        if (chain.length) L.link(chain[chain.length - 1], r);
+        chain.push(r);
+      }
+      for (let k = 0; k < rooms - main; k++) {
+        const host = chain[1 + (k * 3) % Math.max(1, main - 2)];
+        const [w, d] = L.size(scale * 0.7);
+        const name = L.name();
+        L.link(host, L.room(name, w, d, 3, 0, k % 2 === 0 ? ["secret"] : []));
+      }
+    },
+    arena(L, rooms, floors, scale) {
+      const entry = L.room("Entry", 6, 4, 3, 0, ["start"]);
+      const arena = L.room("Arena", Math.max(18, rh(24 * scale)), Math.max(18, rh(24 * scale)), 8, 0, ["boss"]);
+      const ring = [];
+      for (let i = 0; i < Math.max(2, Math.min(rooms - 3, 6)); i++) {
+        const [w, d] = L.size(scale * 0.8);
+        const name = L.name();
+        const r = L.room(name, w, d, L.int(3, 4));
+        L.link(r, arena);
+        if (ring.length) L.link(ring[ring.length - 1], r);
+        ring.push(r);
+      }
+      L.link(entry, ring[0]);
+      L.link(arena, L.room("Way Out", 6, 6, 3, 0, ["goal"]));
+    },
+    loop(L, rooms, floors, scale) {
+      const n = Math.max(3, rooms), ring = [];
+      for (let i = 0; i < n; i++) {
+        const [w, d] = L.size(scale);
+        const tags = i === 0 ? ["start"] : i === Math.floor(n / 2) ? ["goal"] : [];
+        const name = i === 0 ? "Gatehouse" : L.name();
+        ring.push(L.room(name, w, d, L.int(3, 4), 0, tags));
+      }
+      for (let i = 0; i < n; i++) L.link(ring[i], ring[(i + 1) % n]);
+    },
+    tower(L, rooms, floors, scale) {
+      floors = Math.max(2, Math.min(floors, 6));
+      let extra = Math.max(0, rooms - 3 * floors), below = null;
+      for (let f = 0; f < floors; f++) {
+        const top = f === floors - 1;
+        let hall;
+        if (f === 0) hall = L.room("Lobby", Math.max(10, rh(12 * scale)), Math.max(8, rh(10 * scale)), 3.4, f, ["start"]);
+        else if (top) hall = L.room("Roof", Math.max(12, rh(14 * scale)), Math.max(12, rh(14 * scale)), 3, f, ["goal"], "outdoor");
+        else hall = L.room("Hall " + (f + 1), Math.max(10, rh(12 * scale)), Math.max(8, rh(10 * scale)), 3.4, f);
+        if (below) L.link(below, hall);
+        if (!top) {
+          const n = extra > 0 || f === 0 ? 1 : 0;
+          for (let k = 0; k < n; k++) {
+            const [w, d] = L.size(scale * 0.8);
+            const name = L.name();
+            L.link(hall, L.room(name, w, d, 3, f));
+            extra -= 1;
+          }
+          below = L.room("Stairwell " + (f + 1), 4, 7, 3.6, f, [], "stairwell");
+          L.link(hall, below);
+        }
+      }
+    },
+  };
+
+  /** Markdown for one generated level, same text as templates.generate(). */
+  function generateLevel(kind, rooms = 6, seed = 1, name = "", floors = 3, scale = 1) {
+    if (!T_GEN[kind]) throw new Error("unknown template '" + kind + "'; choose one of: " + T_KINDS.join(", "));
+    const L = tLevel(seed);
+    T_GEN[kind](L, Math.max(2, Math.trunc(rooms)), Math.trunc(floors), Number(scale));
+    const title = name.trim() || kind[0].toUpperCase() + kind.slice(1) + " " + seed;
+    const out = ["### Level: " + title, "- Setting: generated by the " + kind + " template (seed " + seed + "); describe it here"];
+    for (const r of L.rooms) {
+      const attrs = [r.w + " x " + r.d + " m"];
+      if (r.h !== 3) attrs.push("height " + r.h + " m");
+      if (r.floor) attrs.push("floor " + r.floor);
+      if (r.kind) attrs.push(r.kind);
+      attrs.push(...r.tags.map(t => t === "goal" ? "exit" : t));
+      let line = "- " + r.name + " (" + attrs.join(", ") + ")";
+      if (r.links.length) line += " connects to " + r.links.join(", ");
+      out.push(line);
+    }
+    return out.join("\n") + "\n";
+  }
+
+  /** Same as templates.insert_level(): add a level at the end of '## Levels' (created if missing). */
+  function insertLevel(md, levelMd) {
+    const lines = md.split("\n");
+    const start = lines.findIndex(l => /^##\s+levels?\b/i.test(l));
+    const block = levelMd.replace(/\n+$/, "").split("\n");
+    if (start < 0) {
+      const body = md.replace(/\n+$/, "");
+      return (body ? body + "\n\n" : "") + "## Levels\n" + block.join("\n") + "\n";
+    }
+    let end = lines.findIndex((l, i) => i > start && /^##\s/.test(l));
+    if (end < 0) end = lines.length;
+    while (end > start + 1 && !lines[end - 1].trim()) end--;
+    return [...lines.slice(0, end), "", ...block, "", ...lines.slice(end)].join("\n").replace(/\n+$/, "") + "\n";
+  }
+
+  return { slug, read, lint, needsFromText, suggest, planLevel, planJson, findLevel, findRoom, DEFAULT_METRICS, ZONE_COLOURS, CATALOG, cx, cy, overlaps,
+    TEMPLATE_KINDS: T_KINDS, generateLevel, insertLevel };
 })();
 
 
@@ -1186,6 +1356,48 @@ $("md").addEventListener("input", e => {
   clearTimeout(typing);
   typing = setTimeout(() => { edited("GDD changed, so the plan is back to draft."); commit(); }, 220);
 });
+// ---------- procedural level templates (GW.generateLevel = gamewright/templates.py)
+const TPL_DESC = {
+  hub: "An entry, a central hub and wings around it; the last wing is the goal.",
+  linear: "A chain of rooms from start to goal, with dead-end side rooms for secrets and a checkpoint halfway.",
+  arena: "A boss arena ringed by side rooms that also link to each other, with the way out beyond the arena.",
+  loop: "Rooms in a ring, so every room has two ways in; the goal sits opposite the start.",
+  tower: "Stacked floors joined by stairwells with straight flights; the roof is the goal.",
+};
+let lastTpl = null;   // {before, after, levelId}: lets "Try another seed" replace the level it just added
+const tplOpts = () => ({ kind: $("tplKind").value, rooms: parseInt($("tplRooms").value, 10) || 6, floors: parseInt($("tplFloors").value, 10) || 3,
+  seed: Math.max(0, parseInt($("tplSeed").value, 10) || 0), scale: parseFloat($("tplScale").value) || 1, name: $("tplName").value.trim() });
+function tplSync() {
+  $("tplFloorsField").hidden = $("tplKind").value !== "tower";
+  $("tplDesc").textContent = TPL_DESC[$("tplKind").value] + " The rooms are written into the GDD, so lint, the plan checks and approval apply as usual.";
+  $("btnTplReroll").disabled = !(lastTpl && S.md === lastTpl.after);
+}
+function addTemplate(baseMd) {
+  const o = tplOpts();
+  let name = o.name || (o.kind[0].toUpperCase() + o.kind.slice(1) + " " + o.seed);
+  const taken = new Set(GW.read(baseMd).levels.map(l => l.id));
+  for (let n = 2; taken.has(GW.slug(name)); n++) name = (o.name || (o.kind[0].toUpperCase() + o.kind.slice(1) + " " + o.seed)) + " " + n;
+  const md = GW.insertLevel(baseMd, GW.generateLevel(o.kind, o.rooms, o.seed, name, o.floors, o.scale));
+  S.md = md; S.levelId = GW.slug(name); S.selected = null;
+  lastTpl = { before: baseMd, after: md };
+  const ta = $("md"); ta.value = md; edited(); commit(); tplSync();
+  const at = md.indexOf("### Level: " + name);   // show the generated rooms in the editor
+  if (at >= 0) ta.scrollTop = (md.slice(0, at).split("\n").length - 1) * parseFloat(getComputedStyle(ta).lineHeight) - 8;
+  toast(`Added ${name}. Its rooms are in the GDD; edit them there or try another seed.`);
+}
+$("btnTpl").addEventListener("click", () => {
+  const p = $("tplPanel"); p.hidden = !p.hidden; $("btnTpl").setAttribute("aria-expanded", String(!p.hidden)); tplSync();
+  if (!p.hidden) $("tplKind").focus();
+});
+$("btnTplClose").addEventListener("click", () => { $("tplPanel").hidden = true; $("btnTpl").setAttribute("aria-expanded", "false"); $("btnTpl").focus(); });
+$("tplKind").addEventListener("change", tplSync);
+$("btnTplAdd").addEventListener("click", () => addTemplate(S.md));
+$("btnTplReroll").addEventListener("click", () => {
+  if (!lastTpl || S.md !== lastTpl.after) return;
+  $("tplSeed").value = String(tplOpts().seed + 1);
+  addTemplate(lastTpl.before);
+});
+
 $("btnSample").addEventListener("click", () => {
   S.md = SAMPLE; S.overrides = {}; S.approved = {}; S.selected = null; S.levelId = "";
   $("md").value = S.md; commit(); toast("Loaded the sample GDD (docs/GDD_TEMPLATE.md).");

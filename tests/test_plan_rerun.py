@@ -85,9 +85,9 @@ def test_fingerprint_ignores_checks_but_not_geometry():
 def _js(code):
     core = os.path.join(ROOT, "web", "src", "core.js").replace("\\", "/")
     res = subprocess.run([NODE, "-e", "const GW=require(%s);%s" % (json.dumps(core), code)],
-                         input=TEMPLATE, capture_output=True, text=True, encoding="utf-8", timeout=60)
-    assert res.returncode == 0, res.stderr
-    return json.loads(res.stdout)
+                         input=TEMPLATE.encode("utf-8"), capture_output=True, timeout=60)  # bytes: no CRLF translation on Windows
+    assert res.returncode == 0, res.stderr.decode("utf-8", "replace")
+    return json.loads(res.stdout.decode("utf-8"))
 
 
 @pytest.mark.skipif(NODE is None, reason="node not installed")
@@ -120,3 +120,17 @@ def test_web_export_survives_cli_rerun(tmp_path):
     d = json.loads(plan_path.read_text(encoding="utf-8"))
     s = _room(plan_path, "security_office")
     assert d["approved"] is True and (s["x"], s["y"], s["locked"]) == (20, -14, True)
+
+
+@pytest.mark.skipif(NODE is None, reason="node not installed")
+def test_web_templates_match_python():
+    from gamewright import templates
+    cases = [(k, rooms, seed, floors, scale) for k in templates.KINDS for rooms in (3, 6, 10) for seed in (1, 9, 123456789)
+             for floors in (2, 4) for scale in (0.7, 1.0, 1.5)]
+    js = _js("const cases=%s;process.stdout.write(JSON.stringify(cases.map(c=>GW.generateLevel(c[0],c[1],c[2],'',c[3],c[4]))))" % json.dumps(cases))
+    for case, text in zip(cases, js):
+        assert text == templates.generate(case[0], case[1], case[2], "", case[3], case[4]), case
+    md = TEMPLATE
+    lvl = templates.generate("loop", 5, 3, "Extra")
+    js_md = _js("process.stdout.write(JSON.stringify(GW.insertLevel(require('fs').readFileSync(0,'utf8'), %s)))" % json.dumps(lvl))
+    assert js_md == templates.insert_level(md, lvl)

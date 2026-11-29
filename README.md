@@ -27,6 +27,14 @@ Open `out/research_station.plan.svg`. In Unity: Window > GameWright, browse to `
 Unity install: Package Manager > Add package from disk > `unity/com.enki.gamewright/package.json`.
 Unreal install: copy `unreal/GameWright` into `<Project>/Plugins/`, enable it, restart.
 
+## Level templates and Room Kit
+- **Templates** write a level's rooms into the GDD, so they go through lint, the 2D plan and approval like any level:
+  `python -m gamewright template hub|linear|arena|loop|tower [--rooms 6] [--floors 3] [--seed 1] [--name X] [--into GDD.md]`.
+  The web planner has the same templates under **Template**, with **Try another seed**.
+- **Room Kit** (Unity: Window > GameWright Room Kit) drops one parametric piece at the Scene view pivot: a room with
+  doors per side, a straight or L-shaped corridor, a stair flight, or an arena with pillars. ProBuilder meshes when
+  ProBuilder is installed. Pieces are for sketching and skip the plan gate.
+
 ## Web plan editor
 `web/gamewright_planner.html` runs the GDD reader, lint, systems pick and 2D planner in the browser (a JS port of
 `gamewright/`, kept in step with the Python on `docs/GDD_TEMPLATE.md`). Drag rooms, watch the checks update, approve,

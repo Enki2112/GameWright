@@ -18,6 +18,8 @@ def main(argv=None):
     if args and args[0] == "publish":
         from . import publish
         return publish.main(args[1:])
+    if args and args[0] == "template":
+        return template_main(args[1:])
     ap = argparse.ArgumentParser(prog="gamewright")
     ap.add_argument("gdd")
     ap.add_argument("--out", default="gamewright_out")
@@ -96,6 +98,32 @@ def main(argv=None):
     spec.save(old_path)
     print("{}: {} level(s), {} mission(s); lint: {}".format(spec.title, len(spec.levels), len(spec.missions),
                                                            gdd_lint.summary(spec.flags)))
+    return 0
+
+
+def template_main(args):
+    """python -m gamewright template <kind> [--rooms N] [--floors N] [--seed N] [--name X] [--scale F] [--into GDD.md]"""
+    from . import templates
+    ap = argparse.ArgumentParser(prog="gamewright template", description="Generate a level layout as GDD Markdown.")
+    ap.add_argument("kind", choices=templates.KINDS)
+    ap.add_argument("--rooms", type=int, default=6)
+    ap.add_argument("--floors", type=int, default=3, help="tower only")
+    ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--name", default="")
+    ap.add_argument("--scale", type=float, default=1.0, help="room size multiplier")
+    ap.add_argument("--into", default="", help="add the level to this GDD's '## Levels' section instead of printing it")
+    a = ap.parse_args(args)
+    level = templates.generate(a.kind, a.rooms, a.seed, a.name, a.floors, a.scale)
+    if not a.into:
+        print(level, end="")
+        return 0
+    md = ""
+    if os.path.isfile(a.into):
+        with open(a.into, "r", encoding="utf-8") as f:
+            md = f.read()
+    with open(a.into, "w", encoding="utf-8") as f:
+        f.write(templates.insert_level(md, level))
+    print("Added {} to {}. Next: python -m gamewright {} --out <folder>".format(level.splitlines()[0][4:], a.into, a.into))
     return 0
 
 

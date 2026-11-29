@@ -129,7 +129,13 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .toolbar h1 { margin: 0; font: 600 17px/1.2 var(--font-display); text-wrap: balance; }
 .toolbar .sub { color: var(--muted); font-size: 12px; }
 .toolbar .grow { flex: 1; }
-select, input[type=number] { height: 28px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); padding: 0 8px; }
+select, input[type=number], input[type=text] { height: 28px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); padding: 0 8px; }
+.tpl { padding: 12px; border-bottom: 1px solid var(--line-soft); background: rgba(76, 125, 255, .05); }
+.tpl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 10px; }
+.tpl-grid label { display: grid; gap: 3px; font-size: 11.5px; color: var(--muted); min-width: 0; }
+.tpl-grid label.wide { grid-column: 1 / -1; }
+.tpl-grid select, .tpl-grid input { width: 100%; min-width: 0; }
+.tpl .hint { margin: 10px 0 0; }
 input[type=number] { width: 100%; font-family: var(--font-mono); font-size: 12.5px; }
 .field { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .mapwrap { position: relative; overflow: hidden; border-radius: 0 0 var(--r) var(--r); }
@@ -218,7 +224,27 @@ dialog .card-h { justify-content: space-between; }
         <h2><img src="@@ICON:gdd@@" alt="">Game design document</h2>
         <span class="grow"></span>
         <button class="btn ghost sm" id="btnSample" type="button">Load sample</button>
+        <button class="btn sm" id="btnTpl" type="button" aria-expanded="false" aria-controls="tplPanel"><img src="@@ICON:route@@" alt="">Template</button>
         <label class="btn sm" for="fileIn">Open .md<input type="file" id="fileIn" accept=".md,.markdown,.txt,text/markdown,text/plain"></label>
+      </div>
+      <div class="tpl" id="tplPanel" hidden>
+        <div class="tpl-grid">
+          <label for="tplKind">Layout<select id="tplKind">
+            <option value="hub">Hub and wings</option><option value="linear">Linear with side rooms</option>
+            <option value="arena">Boss arena</option><option value="loop">Loop</option><option value="tower">Tower (multi-floor)</option>
+          </select></label>
+          <label for="tplRooms">Rooms<input type="number" id="tplRooms" min="3" max="14" value="6"></label>
+          <label for="tplFloors" id="tplFloorsField">Floors<input type="number" id="tplFloors" min="2" max="6" value="3"></label>
+          <label for="tplSeed">Seed<input type="number" id="tplSeed" min="0" value="1"></label>
+          <label for="tplScale">Room size<select id="tplScale"><option value="0.8">Compact</option><option value="1" selected>Standard</option><option value="1.25">Roomy</option></select></label>
+          <label for="tplName" class="wide">Level name<input type="text" id="tplName" placeholder="Optional, e.g. Research Wing"></label>
+        </div>
+        <p class="hint" id="tplDesc"></p>
+        <div class="actions">
+          <button class="btn primary sm" id="btnTplAdd" type="button">Add level to GDD</button>
+          <button class="btn sm" id="btnTplReroll" type="button" disabled>Try another seed</button>
+          <button class="btn ghost sm" id="btnTplClose" type="button">Close</button>
+        </div>
       </div>
       <div class="parsed" id="parsed"></div>
       <textarea id="md" spellcheck="false" aria-label="GDD Markdown"></textarea>
@@ -703,6 +729,48 @@ $("md").addEventListener("input", e => {
   clearTimeout(typing);
   typing = setTimeout(() => { edited("GDD changed, so the plan is back to draft."); commit(); }, 220);
 });
+// ---------- procedural level templates (GW.generateLevel = gamewright/templates.py)
+const TPL_DESC = {
+  hub: "An entry, a central hub and wings around it; the last wing is the goal.",
+  linear: "A chain of rooms from start to goal, with dead-end side rooms for secrets and a checkpoint halfway.",
+  arena: "A boss arena ringed by side rooms that also link to each other, with the way out beyond the arena.",
+  loop: "Rooms in a ring, so every room has two ways in; the goal sits opposite the start.",
+  tower: "Stacked floors joined by stairwells with straight flights; the roof is the goal.",
+};
+let lastTpl = null;   // {before, after, levelId}: lets "Try another seed" replace the level it just added
+const tplOpts = () => ({ kind: $("tplKind").value, rooms: parseInt($("tplRooms").value, 10) || 6, floors: parseInt($("tplFloors").value, 10) || 3,
+  seed: Math.max(0, parseInt($("tplSeed").value, 10) || 0), scale: parseFloat($("tplScale").value) || 1, name: $("tplName").value.trim() });
+function tplSync() {
+  $("tplFloorsField").hidden = $("tplKind").value !== "tower";
+  $("tplDesc").textContent = TPL_DESC[$("tplKind").value] + " The rooms are written into the GDD, so lint, the plan checks and approval apply as usual.";
+  $("btnTplReroll").disabled = !(lastTpl && S.md === lastTpl.after);
+}
+function addTemplate(baseMd) {
+  const o = tplOpts();
+  let name = o.name || (o.kind[0].toUpperCase() + o.kind.slice(1) + " " + o.seed);
+  const taken = new Set(GW.read(baseMd).levels.map(l => l.id));
+  for (let n = 2; taken.has(GW.slug(name)); n++) name = (o.name || (o.kind[0].toUpperCase() + o.kind.slice(1) + " " + o.seed)) + " " + n;
+  const md = GW.insertLevel(baseMd, GW.generateLevel(o.kind, o.rooms, o.seed, name, o.floors, o.scale));
+  S.md = md; S.levelId = GW.slug(name); S.selected = null;
+  lastTpl = { before: baseMd, after: md };
+  const ta = $("md"); ta.value = md; edited(); commit(); tplSync();
+  const at = md.indexOf("### Level: " + name);   // show the generated rooms in the editor
+  if (at >= 0) ta.scrollTop = (md.slice(0, at).split("\n").length - 1) * parseFloat(getComputedStyle(ta).lineHeight) - 8;
+  toast(`Added ${name}. Its rooms are in the GDD; edit them there or try another seed.`);
+}
+$("btnTpl").addEventListener("click", () => {
+  const p = $("tplPanel"); p.hidden = !p.hidden; $("btnTpl").setAttribute("aria-expanded", String(!p.hidden)); tplSync();
+  if (!p.hidden) $("tplKind").focus();
+});
+$("btnTplClose").addEventListener("click", () => { $("tplPanel").hidden = true; $("btnTpl").setAttribute("aria-expanded", "false"); $("btnTpl").focus(); });
+$("tplKind").addEventListener("change", tplSync);
+$("btnTplAdd").addEventListener("click", () => addTemplate(S.md));
+$("btnTplReroll").addEventListener("click", () => {
+  if (!lastTpl || S.md !== lastTpl.after) return;
+  $("tplSeed").value = String(tplOpts().seed + 1);
+  addTemplate(lastTpl.before);
+});
+
 $("btnSample").addEventListener("click", () => {
   S.md = SAMPLE; S.overrides = {}; S.approved = {}; S.selected = null; S.levelId = "";
   $("md").value = S.md; commit(); toast("Loaded the sample GDD (docs/GDD_TEMPLATE.md).");

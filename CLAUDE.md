@@ -15,3 +15,7 @@ Rules
 Commands
 - `python -m pytest -q tests`
 - `python -m gamewright <GDD.md> --out <dir> [--project <unity/unreal>] [--engine unity|unreal]`
+- `python -m gamewright template <hub|linear|arena|loop|tower> [--into <GDD.md>]` (procedural level layouts)
+- `python web/build.py` after editing `web/src/` (the browser planner mirrors `gamewright/`; tests check parity)
+- `tests/test_unity_csharp.py` compiles the Unity package against an installed Unity 6 (set `GAMEWRIGHT_PROBUILDER_DLL`
+  to include the ProBuilder assembly) and runs the Room Kit geometry checks; it still has to be run in the real editor.

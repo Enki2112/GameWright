@@ -478,6 +478,150 @@ const GW = (() => {
     return JSON.stringify(d, null, 2);
   }
 
-  return { slug, read, lint, needsFromText, suggest, planLevel, planJson, findLevel, findRoom, DEFAULT_METRICS, ZONE_COLOURS, CATALOG, cx, cy, overlaps };
+  // ------------------------------------------------------------------ level templates (port of gamewright/templates.py)
+  const T_KINDS = ["hub", "linear", "arena", "loop", "tower"];
+  const T_NAMES = ["Atrium", "Archive", "Workshop", "Barracks", "Vault", "Laboratory", "Storeroom", "Control Room", "Gallery",
+    "Chapel", "Armory", "Garden", "Library", "Mess Hall", "Generator Room", "Observatory", "Infirmary",
+    "Cellar", "Foundry", "Courtroom", "Cistern", "Kitchen", "Dormitory", "Server Room", "Pump Room", "Shrine"];
+  const rh = x => Math.floor(x + 0.5);   // round half up, as templates._r
+  const mulberry32 = seed => {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  };
+  function tLevel(seed) {
+    const rnd = mulberry32(seed);
+    const int = (lo, hi) => lo + Math.floor(rnd() * (hi - lo + 1));
+    const names = [...T_NAMES];
+    for (let i = names.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [names[i], names[j]] = [names[j], names[i]]; }
+    const L = { rooms: [], int };
+    L.name = () => names.length ? names.shift() : "Room " + (L.rooms.length + 1);
+    L.room = (name, w, d, h = 3, floor = 0, tags = [], kind = "") => { const r = { name, w, d, h, floor, tags: [...tags], kind, links: [] }; L.rooms.push(r); return r; };
+    L.size = (scale = 1) => { const w = int(6, 14), d = int(5, 12); return [Math.max(4, rh(w * scale)), Math.max(4, rh(d * scale))]; };
+    L.link = (a, b) => { if (!a.links.includes(b.name) && !b.links.includes(a.name)) a.links.push(b.name); };
+    return L;
+  }
+  const T_GEN = {
+    hub(L, rooms, floors, scale) {
+      const entry = L.room("Entry", 6, 4, 3, 0, ["start"]);
+      const hub = L.room("Central Hub", Math.max(12, rh(16 * scale)), Math.max(12, rh(16 * scale)), 5);
+      L.link(entry, hub);
+      const wings = Math.max(1, Math.min(rooms - 2, 6));
+      for (let i = 0; i < wings; i++) {
+        const [w, d] = L.size(scale);
+        const name = L.name();
+        L.link(hub, L.room(name, w, d, L.int(3, 4), 0, i === wings - 1 ? ["goal"] : []));
+      }
+    },
+    linear(L, rooms, floors, scale) {
+      const main = Math.max(2, rooms - Math.max(0, Math.floor((rooms - 2) / 3)));
+      const chain = [];
+      for (let i = 0; i < main; i++) {
+        const [w, d] = L.size(scale);
+        const tags = i === 0 ? ["start"] : i === main - 1 ? ["goal"] : i === Math.floor(main / 2) ? ["checkpoint"] : [];
+        const name = i === 0 ? "Entrance" : L.name();
+        const r = L.room(name, i ? w : 6, i ? d : 5, L.int(3, 4), 0, tags);
+        if (chain.length) L.link(chain[chain.length - 1], r);
+        chain.push(r);
+      }
+      for (let k = 0; k < rooms - main; k++) {
+        const host = chain[1 + (k * 3) % Math.max(1, main - 2)];
+        const [w, d] = L.size(scale * 0.7);
+        const name = L.name();
+        L.link(host, L.room(name, w, d, 3, 0, k % 2 === 0 ? ["secret"] : []));
+      }
+    },
+    arena(L, rooms, floors, scale) {
+      const entry = L.room("Entry", 6, 4, 3, 0, ["start"]);
+      const arena = L.room("Arena", Math.max(18, rh(24 * scale)), Math.max(18, rh(24 * scale)), 8, 0, ["boss"]);
+      const ring = [];
+      for (let i = 0; i < Math.max(2, Math.min(rooms - 3, 6)); i++) {
+        const [w, d] = L.size(scale * 0.8);
+        const name = L.name();
+        const r = L.room(name, w, d, L.int(3, 4));
+        L.link(r, arena);
+        if (ring.length) L.link(ring[ring.length - 1], r);
+        ring.push(r);
+      }
+      L.link(entry, ring[0]);
+      L.link(arena, L.room("Way Out", 6, 6, 3, 0, ["goal"]));
+    },
+    loop(L, rooms, floors, scale) {
+      const n = Math.max(3, rooms), ring = [];
+      for (let i = 0; i < n; i++) {
+        const [w, d] = L.size(scale);
+        const tags = i === 0 ? ["start"] : i === Math.floor(n / 2) ? ["goal"] : [];
+        const name = i === 0 ? "Gatehouse" : L.name();
+        ring.push(L.room(name, w, d, L.int(3, 4), 0, tags));
+      }
+      for (let i = 0; i < n; i++) L.link(ring[i], ring[(i + 1) % n]);
+    },
+    tower(L, rooms, floors, scale) {
+      floors = Math.max(2, Math.min(floors, 6));
+      let extra = Math.max(0, rooms - 3 * floors), below = null;
+      for (let f = 0; f < floors; f++) {
+        const top = f === floors - 1;
+        let hall;
+        if (f === 0) hall = L.room("Lobby", Math.max(10, rh(12 * scale)), Math.max(8, rh(10 * scale)), 3.4, f, ["start"]);
+        else if (top) hall = L.room("Roof", Math.max(12, rh(14 * scale)), Math.max(12, rh(14 * scale)), 3, f, ["goal"], "outdoor");
+        else hall = L.room("Hall " + (f + 1), Math.max(10, rh(12 * scale)), Math.max(8, rh(10 * scale)), 3.4, f);
+        if (below) L.link(below, hall);
+        if (!top) {
+          const n = extra > 0 || f === 0 ? 1 : 0;
+          for (let k = 0; k < n; k++) {
+            const [w, d] = L.size(scale * 0.8);
+            const name = L.name();
+            L.link(hall, L.room(name, w, d, 3, f));
+            extra -= 1;
+          }
+          below = L.room("Stairwell " + (f + 1), 4, 7, 3.6, f, [], "stairwell");
+          L.link(hall, below);
+        }
+      }
+    },
+  };
+
+  /** Markdown for one generated level, same text as templates.generate(). */
+  function generateLevel(kind, rooms = 6, seed = 1, name = "", floors = 3, scale = 1) {
+    if (!T_GEN[kind]) throw new Error("unknown template '" + kind + "'; choose one of: " + T_KINDS.join(", "));
+    const L = tLevel(seed);
+    T_GEN[kind](L, Math.max(2, Math.trunc(rooms)), Math.trunc(floors), Number(scale));
+    const title = name.trim() || kind[0].toUpperCase() + kind.slice(1) + " " + seed;
+    const out = ["### Level: " + title, "- Setting: generated by the " + kind + " template (seed " + seed + "); describe it here"];
+    for (const r of L.rooms) {
+      const attrs = [r.w + " x " + r.d + " m"];
+      if (r.h !== 3) attrs.push("height " + r.h + " m");
+      if (r.floor) attrs.push("floor " + r.floor);
+      if (r.kind) attrs.push(r.kind);
+      attrs.push(...r.tags.map(t => t === "goal" ? "exit" : t));
+      let line = "- " + r.name + " (" + attrs.join(", ") + ")";
+      if (r.links.length) line += " connects to " + r.links.join(", ");
+      out.push(line);
+    }
+    return out.join("\n") + "\n";
+  }
+
+  /** Same as templates.insert_level(): add a level at the end of '## Levels' (created if missing). */
+  function insertLevel(md, levelMd) {
+    const lines = md.split("\n");
+    const start = lines.findIndex(l => /^##\s+levels?\b/i.test(l));
+    const block = levelMd.replace(/\n+$/, "").split("\n");
+    if (start < 0) {
+      const body = md.replace(/\n+$/, "");
+      return (body ? body + "\n\n" : "") + "## Levels\n" + block.join("\n") + "\n";
+    }
+    let end = lines.findIndex((l, i) => i > start && /^##\s/.test(l));
+    if (end < 0) end = lines.length;
+    while (end > start + 1 && !lines[end - 1].trim()) end--;
+    return [...lines.slice(0, end), "", ...block, "", ...lines.slice(end)].join("\n").replace(/\n+$/, "") + "\n";
+  }
+
+  return { slug, read, lint, needsFromText, suggest, planLevel, planJson, findLevel, findRoom, DEFAULT_METRICS, ZONE_COLOURS, CATALOG, cx, cy, overlaps,
+    TEMPLATE_KINDS: T_KINDS, generateLevel, insertLevel };
 })();
 if (typeof module !== "undefined") module.exports = GW;

@@ -115,7 +115,7 @@ namespace Enki.GameWright.Editor
         static Vector3 ToUnity(float[] v) => new Vector3(v[0], v[2], -v[1]);
         static Vector3 ToUnitySize(float[] v) => new Vector3(v[0], v[2], v[1]);
 
-        static Material Mat(string name, Color c) => new Material(Shader.Find(GameWrightUtil.LitShader())) { color = c, name = name };
+        internal static Material Mat(string name, Color c) => new Material(Shader.Find(GameWrightUtil.LitShader())) { color = c, name = name };
 
         static GameObject CubeBox(string name, Vector3 size, Material m)
         {
