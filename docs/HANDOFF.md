@@ -19,7 +19,8 @@
 3. Blockout pass 2: doors and corridors (ProBuilder/CSG in Unity; Geometry Script or modeling tools in UE), stairs between floors, NavMesh bake.
 4. Interactive 2D plan editor (Unity UI Toolkit window and/or a web page): drag rooms, move doors and triggers, then Approve.
 5. Then Dress → Wire → Validate per docs/SPEC.md. First slice: one indoor mission level, Unity + ATPC + one AI system.
-6. Ask Rodney the open questions in docs/SPEC.md before choosing engine order and default controllers.
+6. GDD reader: parse a `## Cutscenes` section (scene id, trigger, participants, boards, lines) into the GameSpec and hand each one to the `realtime-cutscenes` skill. Also parse concept/story board links per level and per cutscene.
+7. Ask Rodney the open questions in docs/SPEC.md before choosing engine order and default controllers.
 
 ## Kickoff prompt
 > Open D:\Game Projects\GameWright (next to D:\Game Projects\TrimForge). Read CLAUDE.md, docs/HANDOFF.md
