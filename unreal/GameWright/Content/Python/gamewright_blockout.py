@@ -3,7 +3,9 @@ for every approved <level>.plan.json in <Project>/GameWright.
 
 What gets built (same data the Unity package uses): room floors, walls split around door openings with lintels,
 corridors with closed corners, stair flights between floors with the opening cut in the floor above, a trigger box
-per door opening (for the Wire stage) and a PlayerStart.
+per door opening (for the Wire stage), a PlayerStart, and a NavMeshBoundsVolume with the RecastNavMesh agent set to
+the plan's capsule, then a navigation rebuild. Tools > GameWright: Check NavMesh walks the built NavMesh from the
+start room to every room.
 
 Plan space is metres, x right, y down the page, z up. Unreal: location = (x, y, z) * 100 cm, keeping the mapping the
 earlier blockout used (plan Y -> UE Y). Parts are /Engine/BasicShapes/Cube (100 cm, centred pivot) scaled to size.
@@ -27,6 +29,7 @@ COLOURS = {   # linear colours per part kind, same intent as the Unity materials
     "floor": (0.18, 0.19, 0.22), "wall": (0.40, 0.42, 0.45), "lintel": (0.31, 0.33, 0.37), "stair": (0.60, 0.33, 0.07),
 }
 CM = 100.0
+VOLUME_BRUSH_CM = 200.0      # a spawned NavMeshBoundsVolume starts as a 200 cm cube
 
 
 # ------------------------------------------------------------------ pure helpers
@@ -90,7 +93,93 @@ def actions(plan, data):
     return out
 
 
+def nav_volume(data):
+    """Location and scale for a NavMeshBoundsVolume around everything built (bounds come from blockout.json)."""
+    lo, hi = data["nav"]["bounds"]
+    centre = tuple((a + b) / 2 * CM for a, b in zip(lo, hi))
+    scale = tuple((b - a) * CM / VOLUME_BRUSH_CM for a, b in zip(lo, hi))
+    return centre, scale
+
+
+def nav_targets(plan, data):
+    """(start room name, start point) and [(room name, point)] in cm, 50 cm above each room's floor centre."""
+    nav = data["nav"]
+    rooms = [(r["name"], (r["point"][0] * CM, r["point"][1] * CM, r["point"][2] * CM + 50.0)) for r in nav["rooms"]]
+    ids = [r["id"] for r in nav["rooms"]]
+    start = rooms[ids.index(nav["start"])] if nav.get("start") in ids else rooms[0]
+    return start, rooms
+
+
 # ------------------------------------------------------------------ editor side
+
+def _world():
+    try:
+        return unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    except Exception:
+        return unreal.EditorLevelLibrary.get_editor_world()
+
+
+def _configure_recast(agent):
+    """Match RecastNavMesh agents to the plan's capsule. Returns how many navmesh actors were set."""
+    n = 0
+    sub = _actor_subsystem()
+    actors = sub.get_all_level_actors() if sub is not None else unreal.EditorLevelLibrary.get_all_level_actors()
+    for a in actors:
+        if not isinstance(a, unreal.RecastNavMesh):
+            continue
+        for prop, value in (("agent_radius", agent["radius"] * CM), ("agent_height", agent["height"] * CM),
+                            ("agent_max_slope", agent["max_slope"]), ("agent_max_step_height", agent["max_step"] * CM)):
+            try:
+                a.set_editor_property(prop, value)
+            except Exception as e:      # renamed or moved in some engine versions; the default is kept
+                unreal.log_warning("[GameWright] NavMesh: could not set {} ({}).".format(prop, e))
+        n += 1
+    return n
+
+
+def _bake(plan, data, root):
+    """Bounds volume + agent settings + rebuild. Unreal builds navigation in the background, so reachability is
+    checked separately (Tools > GameWright: Check NavMesh)."""
+    if not data.get("nav"):
+        unreal.log_warning("[GameWright] No NavMesh data in the blockout file; re-run the GameWright CLI.")
+        return False
+    centre, scale = nav_volume(data)
+    vol = _spawn_class(unreal.NavMeshBoundsVolume, centre)
+    vol.set_actor_scale3d(unreal.Vector(*scale))
+    vol.set_actor_label("NavMeshBounds")
+    vol.set_folder_path(root)
+    agent = data["nav"]["agent"]
+    if not _configure_recast(agent):
+        unreal.log("[GameWright] NavMesh: the RecastNavMesh actor appears after the first build; run Blockout again "
+                   "(or set its agent radius to {:.0f} cm and height to {:.0f} cm) to match the plan's capsule.".format(
+                       agent["radius"] * CM, agent["height"] * CM))
+    unreal.SystemLibrary.execute_console_command(_world(), "RebuildNavigation")
+    unreal.log("[GameWright] NavMesh build started for {}. When it finishes, run Tools > GameWright: Check NavMesh.".format(plan["level"]))
+    return True
+
+
+def check_navigation():
+    """Path from each approved level's start room to every room's floor centre on the built NavMesh."""
+    folder = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "GameWright")
+    world = _world()
+    lines = []
+    for p in sorted(glob.glob(os.path.join(folder, "*.plan.json"))):
+        plan, data, why = load_job(p)
+        if data is None or not data.get("nav"):
+            continue
+        (start_name, start), rooms = nav_targets(plan, data)
+        bad = []
+        for name, goal in rooms:
+            path = unreal.NavigationSystemV1.find_path_to_location_synchronously(world, unreal.Vector(*start), unreal.Vector(*goal))
+            if path is None or not path.is_valid() or path.is_partial():
+                bad.append(name)
+                unreal.log_warning("[GameWright] NavMesh: {} is not reachable from {} in {}.".format(name, start_name, plan["level"]))
+        lines.append("{}: {} of {} rooms reachable from {}{}".format(plan["level"], len(rooms) - len(bad), len(rooms), start_name,
+                                                                  (" (not: " + ", ".join(bad) + ")") if bad else ""))
+    msg = "\n".join(lines) if lines else "No approved plans with blockout data in " + folder
+    unreal.log("[GameWright] " + msg.replace("\n", " | "))
+    unreal.EditorDialog.show_message("GameWright NavMesh", msg, unreal.AppMsgType.OK)
+    return lines
 
 def _actor_subsystem():
     try:
@@ -181,6 +270,7 @@ def build(plan_path):
                 actor = _spawn_class(unreal.PlayerStart, act["location"])
             actor.set_actor_label(act["label"])
             actor.set_folder_path(act["folder"])
+        _bake(plan, data, root)          # inside the transaction, so one undo removes the bounds volume too
     for w in data.get("warnings", []):
         unreal.log_warning("[GameWright] " + w)
     flights = sum(1 for p in data.get("parts", []) if p["kind"] == "stair" and p["name"].endswith("_01"))

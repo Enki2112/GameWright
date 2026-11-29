@@ -15,6 +15,11 @@ def _menu():
                    "(needs the <level>.blockout.json the GameWright CLI writes next to each plan)")
     e.set_string_command(unreal.ToolMenuStringCommandType.PYTHON, "", "import gamewright_blockout as g; g.build_all()")
     tools.add_menu_entry("GameWright", e)
+    e = unreal.ToolMenuEntry(name="GameWrightCheckNavMesh", type=unreal.MultiBlockType.MENU_ENTRY)
+    e.set_label("GameWright: Check NavMesh")
+    e.set_tool_tip("Find a path from each level's start room to every room on the built NavMesh and list the rooms the player cannot reach")
+    e.set_string_command(unreal.ToolMenuStringCommandType.PYTHON, "", "import gamewright_blockout as g; g.check_navigation()")
+    tools.add_menu_entry("GameWright", e)
     for name, label, tip, cmd in (
             ("GameWrightPublishConfig", "GameWright: Publish › Create publish.json",
              "Write <Project>/publish.json to fill in with your Steam, itch.io and Epic ids",

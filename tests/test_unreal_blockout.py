@@ -103,8 +103,32 @@ class _Actor:
         return types.SimpleNamespace(set_box_extent=lambda v: setattr(self, "extent", v.v))
 
 
+class _Recast:
+    def __init__(self):
+        self.props = {}
+
+    def set_editor_property(self, k, v):
+        self.props[k] = v
+
+    def get_folder_path(self):
+        return ""
+
+
+class _Path:
+    unreachable = set()
+
+    def __init__(self, goal):
+        self.goal = goal
+
+    def is_valid(self):
+        return True
+
+    def is_partial(self):
+        return self.goal in _Path.unreachable
+
+
 def _fake_unreal(answer="YES"):
-    world, log = [], {"dialogs": [], "warnings": [], "transactions": 0, "destroyed": 0}
+    world, log = [], {"dialogs": [], "warnings": [], "transactions": 0, "destroyed": 0, "console": [], "paths": []}
 
     class Subsystem:
         def spawn_actor_from_object(self, obj, loc):
@@ -145,7 +169,12 @@ def _fake_unreal(answer="YES"):
         MaterialEditingLibrary=types.SimpleNamespace(set_material_instance_parent=lambda *a: None,
                                                      set_material_instance_vector_parameter_value=lambda *a: True),
         MaterialInstanceConstant=object, MaterialInstanceConstantFactoryNew=lambda: None,
+        NavMeshBoundsVolume="NavMeshBoundsVolume", RecastNavMesh=_Recast, UnrealEditorSubsystem=object,
+        SystemLibrary=types.SimpleNamespace(execute_console_command=lambda w, c: log["console"].append(c)),
+        NavigationSystemV1=types.SimpleNamespace(find_path_to_location_synchronously=lambda w, a, b: log["paths"].append(b.v) or _Path(b.v)),
+        Paths=types.SimpleNamespace(project_dir=lambda: "", convert_relative_path_to_full=lambda p: log.get("project", p)),
     )
+    sub.get_editor_world = lambda: "world"
     return u, world, log
 
 
@@ -155,7 +184,7 @@ def test_build_spawns_everything_in_one_transaction_and_replaces_on_rebuild(tmp_
     ue.unreal, world, log = _fake_unreal()
     assert ue.build(plan_path) == 7
     plan, data, _ = ue.load_job(plan_path)
-    assert len(world) == len(data["parts"]) + len(data["doors"]) + 1 and log["transactions"] == 1
+    assert len(world) == len(data["parts"]) + len(data["doors"]) + 2 and log["transactions"] == 1   # + PlayerStart + NavMeshBounds
     walls = [a for a in world if a.label.endswith("Wall_N_1")]
     assert walls and walls[0].material == "mi:MI_Blockout_Wall" and walls[0].scale
     assert sum(1 for a in world if a.kind == "TriggerBox" and a.extent) == len(data["doors"])
@@ -179,3 +208,35 @@ def test_build_reports_why_it_did_not_build(tmp_path):
     plan_path = str(_project(tmp_path, approve=False))
     ue.unreal, world, log = _fake_unreal()
     assert ue.build(plan_path) == 0 and not world and "not approved" in log["dialogs"][0]
+
+
+def test_build_bounds_volume_matches_capsule_and_rebuilds_navigation(tmp_path):
+    ue = _module()
+    plan_path = str(_project(tmp_path))
+    ue.unreal, world, log = _fake_unreal()
+    recast = _Recast()
+    world.append(recast)
+    ue.build(plan_path)
+    vol = next(a for a in world if getattr(a, "kind", None) == "NavMeshBoundsVolume")
+    plan, data, _ = ue.load_job(plan_path)
+    (lo, hi) = data["nav"]["bounds"]
+    assert vol.folder == "GameWright/Blockout_research_station" and vol.label == "NavMeshBounds"
+    assert all(abs(s - (b - a) * 100 / 200) < 1e-9 for s, a, b in zip(vol.scale, lo, hi))
+    assert recast.props == {"agent_radius": 42.0, "agent_height": 192.0, "agent_max_slope": 45.0, "agent_max_step_height": 45.0}
+    assert log["console"] == ["RebuildNavigation"]
+
+
+def test_check_navigation_reports_unreachable_rooms(tmp_path):
+    ue = _module()
+    plan_path = _project(tmp_path)
+    ue.unreal, world, log = _fake_unreal()
+    log["project"] = str(plan_path.parent.parent)   # the project folder; the script looks in <project>/GameWright
+    plan, data, _ = ue.load_job(str(plan_path))
+    _, rooms = ue.nav_targets(plan, data)
+    _Path.unreachable = {dict(rooms)["Roof Access"]}
+    try:
+        lines = ue.check_navigation()
+    finally:
+        _Path.unreachable = set()
+    assert lines == ["research_station: 6 of 7 rooms reachable from Airlock (not: Roof Access)"]
+    assert len(log["paths"]) == 7 and any("Roof Access" in m for m in log["dialogs"])

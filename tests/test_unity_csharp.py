@@ -3,7 +3,8 @@ checks (tests/csharp/RoomKitCheck.cs) on the real UnityEngine types. Skipped whe
 
 Not a substitute for opening the package in the Unity editor: it proves the C# compiles and the geometry is right,
 not how it looks in a scene. Set GAMEWRIGHT_UNITY_DATA to an Editor/Data folder to choose the Unity version, and
-GAMEWRIGHT_PROBUILDER_DLL to a Unity.ProBuilder.dll to also compile the ProBuilder assembly.
+GAMEWRIGHT_PROBUILDER_DLL to a Unity.ProBuilder.dll to also compile the ProBuilder assembly, and
+GAMEWRIGHT_AI_NAVIGATION_DLL to a Unity.AI.Navigation.dll to also compile the NavMesh bake.
 """
 import glob
 import json
@@ -64,6 +65,10 @@ def test_unity_package_compiles_and_room_kit_geometry_holds(tmp_path):
     if pb and os.path.isfile(pb):
         args.append("-define:GAMEWRIGHT_PROBUILDER")
         refs = refs + [pb]
+    nav = os.environ.get("GAMEWRIGHT_AI_NAVIGATION_DLL")
+    if nav and os.path.isfile(nav):
+        args.append("-define:GAMEWRIGHT_AI_NAVIGATION")
+        refs = refs + [nav]
     args += ['-r:"%s"' % r for r in refs] + ['"%s"' % s for s in srcs]
     env = _compile(tmp_path, args)
 

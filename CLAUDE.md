@@ -18,4 +18,4 @@ Commands
 - `python -m gamewright template <hub|linear|arena|loop|tower> [--into <GDD.md>]` (procedural level layouts)
 - `python web/build.py` after editing `web/src/` (the browser planner mirrors `gamewright/`; tests check parity)
 - `tests/test_unity_csharp.py` compiles the Unity package against an installed Unity 6 (set `GAMEWRIGHT_PROBUILDER_DLL`
-  to include the ProBuilder assembly) and runs the Room Kit geometry checks; it still has to be run in the real editor.
+  and `GAMEWRIGHT_AI_NAVIGATION_DLL` to include the ProBuilder and NavMesh assemblies) and runs the Room Kit geometry checks; it still has to be run in the real editor.

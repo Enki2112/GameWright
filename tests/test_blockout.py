@@ -181,3 +181,25 @@ def test_stairwell_walls_stop_at_the_upper_floor_and_its_door_is_clear():
 def test_a_stairwell_too_short_for_the_flight_is_reported():
     plan, data = _stair_data(TEMPLATE.replace("Stairwell (4 x 6 m", "Stairwell (4 x 4 m"))
     assert any("does not fit" in w for w in data["warnings"])
+
+
+def test_nav_data_for_engines():
+    plan = _plan()
+    nav = blockout.build(plan)["nav"]
+    assert nav["agent"] == {"radius": 0.42, "height": 1.92, "max_step": 0.45, "max_slope": blockout.MAX_SLOPE}
+    assert nav["start"] == "airlock" and [r["id"] for r in nav["rooms"]] == [r.id for r in plan.rooms]
+    roof = next(r for r in nav["rooms"] if r["id"] == "roof_access")
+    assert roof["point"][2] == blockout.FLOOR_HEIGHT
+    lo, hi = nav["bounds"]
+    for p in blockout.build(plan)["parts"]:
+        for i in range(3):
+            assert lo[i] <= p["center"][i] - p["size"][i] / 2 and p["center"][i] + p["size"][i] / 2 <= hi[i]
+
+
+def test_room_check_points_are_not_inside_anything_solid():
+    plan = _plan()
+    data = blockout.build(plan)
+    solids = [_box(p) for p in data["parts"] if p["kind"] in ("wall", "lintel", "stair")]
+    for r in data["nav"]["rooms"]:
+        x, y, z = r["point"]
+        assert not any(_inside((x, y, z + 0.5), b) for b in solids), r["name"]

@@ -21,11 +21,21 @@ namespace Enki.GameWright.Editor
         [Serializable] class Metrics { public double door_w = 1.2, corridor_w = 2.4; }
         [Serializable] class Plan { public string level; public Room[] rooms; public Metrics metrics; public bool approved; }
         [Serializable] class Part { public string group, name, kind, room, to, side; public float[] center, size; }
-        [Serializable] class Blockout { public string level, signature; public Part[] parts, doors; public float[] player_start; public string[] warnings; }
+        [Serializable] class NavAgent { public float radius = 0.42f, height = 1.92f, max_step = 0.45f, max_slope = 45f; }
+        [Serializable] class NavRoom { public string id, name; public float[] point; }
+        [Serializable] class Nav { public NavAgent agent; public string start; public NavRoom[] rooms; }
+        [Serializable] class Blockout { public string level, signature; public Part[] parts, doors; public float[] player_start; public string[] warnings; public Nav nav; }
 
         /// <summary>Makes one box of the given size (centred pivot). Replaced by the ProBuilder factory when ProBuilder is installed.</summary>
         public static Func<string, Vector3, Material, GameObject> BoxFactory = CubeBox;
         public static string BoxKind = "cubes";
+
+        /// <summary>What a NavMesh bake gets: the blockout root and the plan's player capsule (metres, degrees).</summary>
+        public class NavBakeRequest { public GameObject root; public string level; public float radius, height, maxStep, maxSlope; }
+
+        /// <summary>Bakes a NavMesh over the blockout and returns null, or a reason it could not. Set by the AI Navigation
+        /// assembly (Navigation/NavMeshBake.cs) when com.unity.ai.navigation is installed.</summary>
+        public static Func<NavBakeRequest, string> NavMeshBaker;
 
         public static void Build(string planPath)
         {
@@ -100,6 +110,47 @@ namespace Enki.GameWright.Editor
             foreach (var w in data.warnings ?? new string[0]) Debug.LogWarning("[GameWright] " + w);
             Debug.Log(string.Format("[GameWright] Blockout built for {0}: {1} rooms, {2} parts ({3}), {4} door openings, {5} stair flight(s).",
                 plan.level, plan.rooms.Length, data.parts.Length, BoxKind, data.doors?.Length ?? 0, data.parts.Count(p => p.kind == "stair" && p.name.EndsWith("_01"))));
+            BakeAndCheck(root, plan.level, data.nav);
+        }
+
+        static void BakeAndCheck(GameObject root, string level, Nav nav)
+        {
+            if (nav == null || nav.rooms == null) { Debug.LogWarning("[GameWright] No NavMesh data in the blockout file; re-run the GameWright CLI."); return; }
+            if (NavMeshBaker == null)
+            {
+                Debug.LogWarning("[GameWright] NavMesh not baked: install AI Navigation (com.unity.ai.navigation) and build the blockout again.");
+                return;
+            }
+            var a = nav.agent ?? new NavAgent();
+            var error = NavMeshBaker(new NavBakeRequest { root = root, level = level, radius = a.radius, height = a.height, maxStep = a.max_step, maxSlope = a.max_slope });
+            if (error != null) { Debug.LogWarning("[GameWright] NavMesh: " + error); return; }
+            CheckReachability(nav);
+        }
+
+        /// <summary>Walks the baked NavMesh from the start room to every room's floor centre; reports rooms the player cannot reach.</summary>
+        static void CheckReachability(Nav nav)
+        {
+            var startRoom = nav.rooms.FirstOrDefault(r => r.id == nav.start) ?? nav.rooms.FirstOrDefault();
+            if (startRoom == null) return;
+            if (!UnityEngine.AI.NavMesh.SamplePosition(ToUnity(startRoom.point), out var from, 1.5f, UnityEngine.AI.NavMesh.AllAreas))
+            {
+                Debug.LogWarning("[GameWright] NavMesh: no NavMesh at the centre of the start room " + startRoom.name + "; check the bake.");
+                return;
+            }
+            var path = new UnityEngine.AI.NavMeshPath();
+            int reachable = 0;
+            foreach (var r in nav.rooms)
+            {
+                string why = null;
+                if (!UnityEngine.AI.NavMesh.SamplePosition(ToUnity(r.point), out var to, 1.5f, UnityEngine.AI.NavMesh.AllAreas))
+                    why = "no NavMesh near its floor centre";
+                else if (!UnityEngine.AI.NavMesh.CalculatePath(from.position, to.position, UnityEngine.AI.NavMesh.AllAreas, path) ||
+                         path.status != UnityEngine.AI.NavMeshPathStatus.PathComplete)
+                    why = "no complete path from " + startRoom.name + " (a doorway, corridor or stair may be too tight for the agent)";
+                if (why == null) reachable++;
+                else Debug.LogWarning("[GameWright] NavMesh: " + r.name + " is not reachable: " + why + ".");
+            }
+            Debug.Log(string.Format("[GameWright] NavMesh: {0} of {1} rooms reachable from {2}.", reachable, nav.rooms.Length, startRoom.name));
         }
 
         /// <summary>Same text as gamewright/blockout.py signature(): rooms then door/corridor widths, 3 decimals, invariant culture.</summary>

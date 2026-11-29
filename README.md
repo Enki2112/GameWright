@@ -13,7 +13,7 @@ Companion to [TrimForge](https://github.com/Enki2112/TrimForge), which prepares 
 | Part | State |
 |---|---|
 | GameSpec, GDD reader, GDD lint, 2D planner (SVG map + elevation + checks), systems scan/suggest, CLI | Built, tested (pytest) |
-| Unity package `com.enki.gamewright`: GameWright window (lint, systems, plans, approve), blockout with door openings and corridors (ProBuilder meshes when installed, cubes otherwise), `GameWrightRoom` markers | Compiles against Unity 6000.6 + ProBuilder (csc); **not yet run in the editor** |
+| Unity package `com.enki.gamewright`: GameWright window (lint, systems, plans, approve), blockout with door openings, corridors, stairs and a NavMesh bake + reachability check (ProBuilder meshes and AI Navigation when installed), `GameWrightRoom` markers | Compiles against Unity 6000.6 + ProBuilder (csc); **not yet run in the editor** |
 | Unreal plugin `GameWright`: Tools > GameWright > Blockout from approved plans (rooms, door openings, corridors, stairs from `<level>.blockout.json`) | Logic tested without the editor; **not yet run in UE 5.8** |
 | Asset import from TrimForge | Lives in TrimForge as **TrimForge Bridge** (`engine/` in the TrimForge repo); GameWright reads its data when present |
 | Dress, Wire, Validate stages | Spec only (docs/SPEC.md) |

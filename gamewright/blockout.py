@@ -209,7 +209,26 @@ def build(plan: Plan) -> dict:
         "doors": doors,
         "stairs": [list(s) for s in plan.stairs],
         "warnings": warnings,
+        "nav": _nav(plan, parts),
         "player_start": [starts[0].cx, starts[0].cy, starts[0].floor * FLOOR_HEIGHT] if starts else None,
+    }
+
+
+MAX_SLOPE = 45.0       # NavMesh agent max slope (degrees); the stairs here are about 33 degrees
+
+
+def _nav(plan: Plan, parts: List[dict]) -> dict:
+    """What the engines need to bake and check a NavMesh: the agent from the plan's capsule metrics, one check point
+    per room (floor centre, which the stair flights and door openings leave clear) and the bounds of everything built."""
+    m = plan.metrics
+    lo = [min(p["center"][i] - p["size"][i] / 2 for p in parts) - 1.0 for i in range(3)] if parts else [0.0, 0.0, 0.0]
+    hi = [max(p["center"][i] + p["size"][i] / 2 for p in parts) + 1.0 for i in range(3)] if parts else [0.0, 0.0, 0.0]
+    return {
+        "agent": {"radius": round(float(m.get("capsule_d", 0.84)) / 2, 4), "height": float(m.get("capsule_h", 1.92)),
+                  "max_step": float(m.get("max_step", 0.45)), "max_slope": MAX_SLOPE},
+        "start": next((r.id for r in plan.rooms if "start" in r.tags), plan.rooms[0].id if plan.rooms else ""),
+        "rooms": [{"id": r.id, "name": r.name, "point": [round(r.cx, 4), round(r.cy, 4), r.floor * FLOOR_HEIGHT]} for r in plan.rooms],
+        "bounds": [[round(v, 4) for v in lo], [round(v, 4) for v in hi]],
     }
 
 
