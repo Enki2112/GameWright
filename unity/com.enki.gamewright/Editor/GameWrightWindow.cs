@@ -18,8 +18,17 @@ namespace Enki.GameWright.Editor
         string[] plans = new string[0];
         Texture2D planPreview;
 
+        const string IconDir = "Packages/com.enki.gamewright/Editor/Icons/";
+        static Texture2D Tex(string n) => AssetDatabase.LoadAssetAtPath<Texture2D>(IconDir + n + ".png");
+        static GUIContent Btn(string text, string icon, string tip) => new GUIContent(" " + text, Tex(icon), tip);
+
         [MenuItem("Window/GameWright")]
-        static void Open() => GetWindow<GameWrightWindow>("GameWright");
+        static void Open()
+        {
+            var w = GetWindow<GameWrightWindow>();
+            w.titleContent = new GUIContent("GameWright", Tex("logo"));
+            w.minSize = new Vector2(420, 420);
+        }
 
         void OnEnable() { folder = EditorPrefs.GetString("GameWright.OutputFolder", ""); Load(); }
 
@@ -34,41 +43,47 @@ namespace Enki.GameWright.Editor
 
         void OnGUI()
         {
-            EditorGUILayout.Space(6);
-            EditorGUILayout.LabelField("GameWright", EditorStyles.boldLabel);
+            var header = Tex("header");
+            if (header != null)
+            {
+                var r = GUILayoutUtility.GetRect(position.width, Mathf.Min(96f, position.width * 96f / 720f));
+                GUI.DrawTexture(r, header, ScaleMode.ScaleAndCrop);
+            }
+            else EditorGUILayout.LabelField("GameWright", EditorStyles.boldLabel);
+            EditorGUILayout.Space(4);
             EditorGUILayout.HelpBox("1 Read GDD → 2 Systems → 3 2D plan (approve) → 4 Blockout → 5 Dress → 6 Wire → 7 Validate.\n" +
                                     "Run the GameWright CLI on your GDD, then pick its output folder here.", MessageType.Info);
             using (new EditorGUILayout.HorizontalScope())
             {
                 EditorGUILayout.LabelField(new GUIContent("Output folder", "Folder written by python -m gamewright"), GUILayout.Width(90));
                 EditorGUILayout.SelectableLabel(string.IsNullOrEmpty(folder) ? "(none)" : folder, GUILayout.Height(18));
-                if (GUILayout.Button(new GUIContent("Browse", "Pick the GameWright output folder"), GUILayout.Width(70)))
+                if (GUILayout.Button(Btn("Browse", "gdd", "Pick the GameWright output folder"), GUILayout.Width(70)))
                 {
                     var f = EditorUtility.OpenFolderPanel("GameWright output", folder, "");
                     if (!string.IsNullOrEmpty(f)) { folder = f; EditorPrefs.SetString("GameWright.OutputFolder", f); Load(); }
                 }
-                if (GUILayout.Button(new GUIContent("Reload", "Read the files again"), GUILayout.Width(60))) Load();
+                if (GUILayout.Button(Btn("Reload", "revert", "Read the files again"), GUILayout.Width(60))) Load();
             }
             scroll = EditorGUILayout.BeginScrollView(scroll);
-            if (lintMd != null) { EditorGUILayout.LabelField("GDD lint", EditorStyles.boldLabel); EditorGUILayout.TextArea(lintMd, GUILayout.MinHeight(60)); }
-            if (systemsMd != null) { EditorGUILayout.LabelField("Systems (installed and suggested)", EditorStyles.boldLabel); EditorGUILayout.TextArea(systemsMd, GUILayout.MinHeight(80)); }
-            EditorGUILayout.LabelField("2D plans", EditorStyles.boldLabel);
+            if (lintMd != null) { EditorGUILayout.LabelField(new GUIContent(" GDD lint", Tex("lint")), EditorStyles.boldLabel); EditorGUILayout.TextArea(lintMd, GUILayout.MinHeight(60)); }
+            if (systemsMd != null) { EditorGUILayout.LabelField(new GUIContent(" Systems (installed and suggested)", Tex("systems")), EditorStyles.boldLabel); EditorGUILayout.TextArea(systemsMd, GUILayout.MinHeight(80)); }
+            EditorGUILayout.LabelField(new GUIContent(" 2D plans", Tex("plan")), EditorStyles.boldLabel);
             foreach (var p in plans)
             {
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     var approved = File.ReadAllText(p).Contains("\"approved\": true");
                     EditorGUILayout.LabelField(Path.GetFileName(p), approved ? "approved" : "draft");
-                    if (GUILayout.Button(new GUIContent("Open SVG", "Open the top-down plan in your browser"), GUILayout.Width(80)))
+                    if (GUILayout.Button(Btn("Open", "plan", "Open the top-down plan in your browser"), GUILayout.Width(96), GUILayout.Height(22)))
                         Application.OpenURL("file:///" + p.Replace(".plan.json", ".plan.svg").Replace("\\", "/"));
                     GUI.enabled = !approved;
-                    if (GUILayout.Button(new GUIContent("Approve", "Mark this 2D plan approved so blockout may use it"), GUILayout.Width(80)))
+                    if (GUILayout.Button(Btn("Approve", "approve", "Mark this 2D plan approved so blockout may use it"), GUILayout.Width(96), GUILayout.Height(22)))
                     {
                         File.WriteAllText(p, File.ReadAllText(p).Replace("\"approved\": false", "\"approved\": true"));
                         Load();
                     }
                     GUI.enabled = approved;
-                    if (GUILayout.Button(new GUIContent("Blockout", "Build grey-box rooms, corridors and stairs from the approved plan"), GUILayout.Width(80)))
+                    if (GUILayout.Button(Btn("Blockout", "blockout", "Build grey-box rooms, corridors and stairs from the approved plan"), GUILayout.Width(96), GUILayout.Height(22)))
                         BlockoutBuilder.Build(p);
                     GUI.enabled = true;
                 }
@@ -76,9 +91,9 @@ namespace Enki.GameWright.Editor
             using (new EditorGUI.DisabledScope(true))
             {
                 EditorGUILayout.Space();
-                GUILayout.Button(new GUIContent("Dress with project assets (next)", "Replace blockout with tagged TrimForge assets"));
-                GUILayout.Button(new GUIContent("Wire missions, triggers, music, UI (next)", "Mission state machine, trigger volumes, music zones, menus"));
-                GUILayout.Button(new GUIContent("Validate + playtest bot (next)", "Navmesh agent walks the critical path and records video"));
+                GUILayout.Button(Btn("Dress with project assets (next)", "dress", "Replace blockout with tagged assets"));
+                GUILayout.Button(Btn("Wire missions, triggers, music, UI (next)", "wire", "Mission state machine, trigger volumes, music zones, menus"));
+                GUILayout.Button(Btn("Validate + playtest bot (next)", "validate", "Navmesh agent walks the critical path and records video"));
             }
             EditorGUILayout.EndScrollView();
         }
