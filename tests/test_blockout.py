@@ -97,8 +97,8 @@ def test_corridor_corner_is_closed_on_the_outside_and_open_inside(pts):
 def test_outdoor_rooms_have_no_walls_and_floor_is_on_its_storey():
     data = blockout.build(_plan())
     roof = [p for p in data["parts"] if p["group"] == "roof_access"]
-    assert [p["kind"] for p in roof] == ["floor"]
-    assert abs(roof[0]["center"][2] - (blockout.FLOOR_HEIGHT - blockout.SLAB / 2)) < 1e-6
+    assert roof and {p["kind"] for p in roof} == {"floor"}
+    assert all(abs(p["center"][2] - (blockout.FLOOR_HEIGHT - blockout.SLAB / 2)) < 1e-6 for p in roof)
     assert data["stairs"] == [["roof_access", "stairwell"]]
     assert data["player_start"] is not None
 
@@ -123,3 +123,61 @@ def test_cli_writes_blockout_json(tmp_path):
     d = json.loads((out / "research_station.blockout.json").read_text(encoding="utf-8"))
     plan = layout2d.Plan.load(str(out / "research_station.plan.json"))
     assert d["signature"] == blockout.signature(plan) and d["parts"] and d["doors"]
+
+
+# ---------------------------------------------------------------- stairs
+
+def _stair_data(md=TEMPLATE):
+    plan = _plan(md)
+    return plan, blockout.build(plan)
+
+
+def test_upper_floor_sits_over_its_stair_room():
+    plan = _plan()
+    sw, roof = plan.room("stairwell"), plan.room("roof_access")
+    assert abs(sw.cx - roof.cx) < 1e-9 and abs(sw.cy - roof.cy) < 1e-9
+
+
+def test_stair_flight_climbs_one_storey_inside_the_stairwell():
+    plan, data = _stair_data()
+    sw = plan.room("stairwell")
+    steps = [p for p in data["parts"] if p["kind"] == "stair"]
+    assert len(steps) == 20 and data["warnings"] == []
+    tops = sorted(p["center"][2] + p["size"][2] / 2 for p in steps)
+    assert abs(tops[-1] - blockout.FLOOR_HEIGHT) < 1e-6
+    assert all(t2 - t1 <= blockout.RISER_MAX + 1e-9 for t1, t2 in zip([0.0] + tops, tops))
+    for p in steps:
+        b = _box(p)
+        assert sw.x + blockout.WALL / 2 - 1e-6 <= b[0] and b[1] <= sw.x + sw.w - blockout.WALL / 2 + 1e-6
+        assert sw.y + blockout.WALL / 2 - 1e-6 <= b[2] and b[3] <= sw.y + sw.d - blockout.WALL / 2 + 1e-6
+
+
+def test_upper_floor_has_a_hole_over_the_flight_and_headroom_on_the_way_up():
+    plan, data = _stair_data()
+    steps = sorted((p for p in data["parts"] if p["kind"] == "stair"), key=lambda p: p["center"][2])
+    solids = [_box(p) for p in data["parts"] if p["kind"] in ("floor", "wall", "lintel")]
+    for p in steps:
+        x, y = p["center"][0], p["center"][1]
+        top = p["center"][2] + p["size"][2] / 2
+        for h in (0.3, 1.0, 1.9):  # feet to head of the 1.92 m capsule standing on this step
+            assert not any(_inside((x, y, top + h), b) for b in solids), (p["name"], h)
+    roof_floor = [_box(p) for p in data["parts"] if p["group"] == "roof_access" and p["kind"] == "floor"]
+    assert len(roof_floor) > 1   # split around the opening
+
+
+def test_stairwell_walls_stop_at_the_upper_floor_and_its_door_is_clear():
+    plan, data = _stair_data()
+    walls = [p for p in data["parts"] if p["group"] == "stairwell" and p["kind"] in ("wall", "lintel")]
+    assert walls and max(p["center"][2] + p["size"][2] / 2 for p in walls) <= blockout.FLOOR_HEIGHT + 1e-6
+    steps = [_box(p) for p in data["parts"] if p["kind"] == "stair"]
+    sw = plan.room("stairwell")
+    for d in (d for d in data["doors"] if d["room"] == "stairwell"):
+        x, y = d["center"][0], d["center"][1]
+        ix = x + (0.5 if abs(x - sw.x) < 1e-6 else -0.5 if abs(x - sw.x - sw.w) < 1e-6 else 0)
+        iy = y + (0.5 if abs(y - sw.y) < 1e-6 else -0.5 if abs(y - sw.y - sw.d) < 1e-6 else 0)
+        assert not any(_inside((ix, iy, 0.5), b) for b in steps), d["name"]
+
+
+def test_a_stairwell_too_short_for_the_flight_is_reported():
+    plan, data = _stair_data(TEMPLATE.replace("Stairwell (4 x 6 m", "Stairwell (4 x 4 m"))
+    assert any("does not fit" in w for w in data["warnings"])

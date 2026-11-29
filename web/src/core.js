@@ -321,7 +321,10 @@ const GW = (() => {
       if (!start) start = rooms.find(r => r.connects.some(c => byId[c] && byId[c].floor !== fl)) || rooms[0];
       const order = [start.id], seen = new Set([start.id]), floorPlaced = [];
       const put = (r, x, y) => { const p = placedRoom(r, x, y); placed[r.id] = p; floorPlaced.push(p); return p; };
-      put(start, 0, 0);
+      // a floor reached by stairs sits over (or under) the room its stairs come from, so 3D floors line up
+      const anchorId = start.connects.find(c => placed[c] && placed[c].floor !== fl);
+      if (anchorId) { const a = placed[anchorId]; put(start, cx(a) - start.size_m[0] / 2, cy(a) - start.size_m[1] / 2); }
+      else put(start, 0, 0);
       let pending = rooms.filter(r => r.id !== start.id);
       while (order.length || pending.length) {
         if (!order.length) {

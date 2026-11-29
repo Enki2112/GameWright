@@ -127,7 +127,12 @@ def layout(L: Level, metrics: Optional[dict] = None, overrides: Optional[Dict[st
             floor_placed.append(pr)
             return pr
 
-        put(start, 0.0, 0.0)
+        # a floor reached by stairs sits over (or under) the room its stairs come from, so 3D floors line up
+        anchor = next((placed[c] for c in start.connects if c in placed and placed[c].floor != fl), None)
+        if anchor is not None:
+            put(start, anchor.cx - start.size_m[0] / 2, anchor.cy - start.size_m[1] / 2)
+        else:
+            put(start, 0.0, 0.0)
         pending = [r for r in rooms if r.id != start.id]
         while order or pending:
             if not order:  # disconnected component: place below everything

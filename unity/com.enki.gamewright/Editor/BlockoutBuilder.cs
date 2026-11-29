@@ -9,7 +9,8 @@ namespace Enki.GameWright.Editor
 {
     /// <summary>
     /// Grey-box blockout from an approved *.plan.json and the matching *.blockout.json the GameWright CLI writes
-    /// (gamewright/blockout.py: rooms, walls split around door openings, lintels, corridors with closed corners).
+    /// (gamewright/blockout.py: rooms, walls split around door openings, lintels, corridors with closed corners,
+    /// stair flights between floors with the opening cut in the floor above).
     /// Plan space is metres, x right, y down the page, z up; Unity position = (x, z, -y).
     /// With ProBuilder installed every part is an editable ProBuilder mesh (see ProBuilder/ProBuilderBoxes.cs);
     /// without it, plain cubes.
@@ -20,7 +21,7 @@ namespace Enki.GameWright.Editor
         [Serializable] class Metrics { public double door_w = 1.2, corridor_w = 2.4; }
         [Serializable] class Plan { public string level; public Room[] rooms; public Metrics metrics; public bool approved; }
         [Serializable] class Part { public string group, name, kind, room, to, side; public float[] center, size; }
-        [Serializable] class Blockout { public string level, signature; public Part[] parts, doors; public float[] player_start; }
+        [Serializable] class Blockout { public string level, signature; public Part[] parts, doors; public float[] player_start; public string[] warnings; }
 
         /// <summary>Makes one box of the given size (centred pivot). Replaced by the ProBuilder factory when ProBuilder is installed.</summary>
         public static Func<string, Vector3, Material, GameObject> BoxFactory = CubeBox;
@@ -58,6 +59,7 @@ namespace Enki.GameWright.Editor
                 ["floor"] = Mat("M_Blockout_Floor", new Color(.46f, .48f, .52f)),
                 ["wall"] = Mat("M_Blockout_Wall", new Color(.66f, .68f, .71f)),
                 ["lintel"] = Mat("M_Blockout_Lintel", new Color(.58f, .60f, .64f)),
+                ["stair"] = Mat("M_Blockout_Stair", new Color(.80f, .62f, .30f)),
             };
             var names = plan.rooms.ToDictionary(r => r.id, r => r.name);
             var groups = new System.Collections.Generic.Dictionary<string, Transform>();
@@ -95,8 +97,9 @@ namespace Enki.GameWright.Editor
             }
 
             Selection.activeGameObject = root;
-            Debug.Log(string.Format("[GameWright] Blockout built for {0}: {1} rooms, {2} parts ({3}), {4} door openings. Stairs between floors are not built yet.",
-                plan.level, plan.rooms.Length, data.parts.Length, BoxKind, data.doors?.Length ?? 0));
+            foreach (var w in data.warnings ?? new string[0]) Debug.LogWarning("[GameWright] " + w);
+            Debug.Log(string.Format("[GameWright] Blockout built for {0}: {1} rooms, {2} parts ({3}), {4} door openings, {5} stair flight(s).",
+                plan.level, plan.rooms.Length, data.parts.Length, BoxKind, data.doors?.Length ?? 0, data.parts.Count(p => p.kind == "stair" && p.name.EndsWith("_01"))));
         }
 
         /// <summary>Same text as gamewright/blockout.py signature(): rooms then door/corridor widths, 3 decimals, invariant culture.</summary>
