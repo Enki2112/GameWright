@@ -1,0 +1,68 @@
+# Signal Lost: Game Design Document
+
+## Overview
+A short paragraph about the game.
+- Genre: third-person stealth shooter
+- Camera: third-person, over the shoulder
+- Platform: PC
+
+## Levels
+### Level: Research Station
+- Setting: abandoned arctic research station at night
+- Concept: concept/research_station.png
+- Airlock (6 x 4 m, start) connects to Lobby
+- Lobby (14 x 10 m, height 4 m, music: Tension) connects to Security Office, Server Hall, Stairwell
+- Security Office (6 x 5 m) connects to Lobby
+- Server Hall (18 x 12 m, height 5 m, music: Combat) connects to Lobby, Generator Room
+- Generator Room (10 x 8 m) connects to Server Hall
+- Stairwell (4 x 6 m, height 7 m) connects to Lobby, Roof Access
+- Roof Access (12 x 12 m, outdoor, floor 1, exit) connects to Stairwell
+
+## Missions
+### Mission: Restore Power (level: Research Station)
+- Find the keycard in the Security Office
+- Reach the Server Hall
+- Activate the generator in the Generator Room
+- Escape through the Roof Access
+- Rewards: Thermal goggles
+
+## Characters
+- Mara Kade: player, field engineer. Abilities: hack, climb, takedown
+- Doctor Venn: companion, scientist who follows the player
+
+## Enemies
+- Station Guard: patrols, rifle, investigates noise
+- Hound: animal, tracks the player by scent
+
+## Items
+- Security keycard: opens the Server Hall
+- Medkit: restores health
+- Suppressed pistol: weapon
+
+## Music
+- Tension: low drones, distant metal creaks [[Lobby]] [[Airlock]]
+- Combat: pulsing synth percussion [[Server Hall]]
+
+## UI
+- Splash: studio logo
+- Main menu
+- Settings: graphics, audio, controls, accessibility
+- Pause
+- HUD: health, ammo, objective
+- Game over
+
+## SFX
+- Footstep: on every step, by surface
+- Keycard accept: when a door unlocks
+- Generator start: when the generator is activated
+
+<!--
+Rules the reader understands:
+- One room per bullet under "### Level: Name". Size as "W x D m"; optional "height N m", "floor N",
+  tags start / goal (or exit) / boss / secret / safe / checkpoint, "music: Zone", "outdoor", "corridor", "stairwell",
+  and "connects to A, B".
+- One objective per bullet under "### Mission: Name (level: Level)". Verbs pick the trigger type:
+  reach, collect/find, activate/hack/open, defeat, escort, survive, escape, talk, defend.
+- Music zones list rooms in [[double brackets]].
+- Anything missing is reported by GDD lint; nothing is invented.
+-->

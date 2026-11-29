@@ -1,0 +1,27 @@
+# TrimForge Game Configurator
+
+From a game design document to a playable level in Unity or Unreal, in reviewed stages:
+
+1. **Read** the GDD (Markdown) into an editable GameSpec, with **GDD lint** for anything missing.
+2. **Systems**: scan the project for installed controllers / AI systems and suggest what to use.
+3. **2D plan**: a top-down map, a side elevation and gameplay-metric checks. Nothing goes into 3D until you **approve** it.
+4. **Blockout**, then 5. **Dress**, then 6. **Wire** (missions, triggers, music zones, UI, SFX), then 7. **Validate** with a playtest bot.
+
+Companion to [TrimForge](https://github.com/Enki2112/TrimForge), which prepares the assets. It shares `trimforge_core` (vendored in `vendor/`, synced with `tools/sync_core.py`).
+
+## Status
+| Part | State |
+|---|---|
+| GameSpec, GDD reader, GDD lint, 2D planner (SVG map + elevation + checks), systems scan/suggest, CLI | Built, tested (pytest) |
+| Unity package `com.enki.trimforge`: TrimForge asset import (manifest → import settings, pipeline material, ORM repack, collider, prefab), Configurator window (lint, systems, plans, approve), room blockout | Written, **not yet compiled in Unity** |
+| Unreal plugin `TrimForge`: import queue → static meshes, textures, material instances, Nanite by preset; Tools menu + auto-poll | Written, **not yet run in UE 5.8** |
+| Dress, Wire, Validate stages | Spec only (docs/SPEC.md) |
+
+## Try it
+```
+python -m configurator docs/GDD_TEMPLATE.md --out out --project "D:/Game Projects/MyUnityGame"
+```
+Open `out/research_station.plan.svg`. In Unity: Window > TrimForge > Configurator, browse to `out`, Approve, Blockout.
+
+Unity install: Package Manager > Add package from disk > `unity/com.enki.trimforge/package.json`.
+Unreal install: copy `unreal/TrimForge` into `<Project>/Plugins/`, enable it, restart.

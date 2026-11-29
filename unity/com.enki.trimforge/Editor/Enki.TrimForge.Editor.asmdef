@@ -1,0 +1,7 @@
+{
+  "name": "Enki.TrimForge.Editor",
+  "rootNamespace": "Enki.TrimForge.Editor",
+  "references": ["Enki.TrimForge"],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": true
+}

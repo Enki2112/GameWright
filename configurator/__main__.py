@@ -1,0 +1,76 @@
+"""CLI: python -m configurator <GDD.md> --out <dir> [--project <Unity/Unreal project>] [--engine unity|unreal]
+
+Writes gamespec.json, gdd_lint.md, systems.md and, per level, <level>.plan.json, <level>.plan.svg and
+<level>.elevation.svg. Nothing is built in the engine until the plan is approved (set "approved": true
+in the .plan.json or press Approve in the engine plugin).
+"""
+import argparse
+import os
+
+from . import gdd_reader, gdd_lint, layout2d
+from .gamespec import GameSpec, merge
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="configurator")
+    ap.add_argument("gdd")
+    ap.add_argument("--out", default="configurator_out")
+    ap.add_argument("--project", default="")
+    ap.add_argument("--engine", default="")
+    ap.add_argument("--prefer", default="atpc", help="comma list of system ids to prefer")
+    a = ap.parse_args(argv)
+    os.makedirs(a.out, exist_ok=True)
+    with open(a.gdd, "r", encoding="utf-8") as f:
+        md = f.read()
+    spec = gdd_reader.read(md, os.path.splitext(os.path.basename(a.gdd))[0])
+    old_path = os.path.join(a.out, "gamespec.json")
+    if os.path.isfile(old_path):
+        spec = merge(GameSpec.load(old_path), spec)
+    spec.flags = gdd_lint.lint(spec)
+    lines = ["# GDD lint: " + gdd_lint.summary(spec.flags), ""]
+    lines += ["- **{}** · {} · {}".format(i["severity"].upper(), i["where"], i["message"]) for i in spec.flags]
+    with open(os.path.join(a.out, "gdd_lint.md"), "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    # systems
+    try:
+        from trimforge_core import systems as SY, engine_send
+        engine = a.engine
+        installed = []
+        if a.project:
+            info = engine_send.detect(a.project)
+            engine = engine or (info["engine"] if info else "unity")
+            installed = SY.scan(info["root"] if info else a.project, engine)
+        engine = engine or "unity"
+        sug = SY.suggest(spec.needs, installed, engine, prefer=[x for x in a.prefer.split(",") if x])
+        spec.systems.engine = engine
+        spec.systems.suggestions = sug
+        if sug.get("controller") and not spec.systems.controller:
+            spec.systems.controller = sug["controller"][0]["id"]
+        if sug.get("ai") and not spec.systems.ai:
+            spec.systems.ai = [sug["ai"][0]["id"]]
+        out = ["# Systems ({})".format(engine), "", "Installed: " + (", ".join(s["name"] for s in installed) or "none found"), ""]
+        for kind in ("controller", "ai", "framework"):
+            out.append("## " + kind.title())
+            for r in sug.get(kind, [])[:6]:
+                out.append("- {} {} · {}{}".format("✔" if r["installed"] else "○", r["name"], r["why"],
+                                                  " · gaps: " + ", ".join(r["gaps"]) if r["gaps"] else ""))
+            out.append("")
+        with open(os.path.join(a.out, "systems.md"), "w", encoding="utf-8") as f:
+            f.write("\n".join(out))
+    except ImportError:
+        pass
+    for L in spec.levels:
+        plan = layout2d.plan_level(spec, L)
+        plan.save(os.path.join(a.out, L.id + ".plan.json"))
+        with open(os.path.join(a.out, L.id + ".plan.svg"), "w", encoding="utf-8") as f:
+            f.write(layout2d.render_svg(plan, spec, "{} · {}".format(spec.title, L.name)))
+        with open(os.path.join(a.out, L.id + ".elevation.svg"), "w", encoding="utf-8") as f:
+            f.write(layout2d.render_elevation(plan, L.name))
+    spec.save(old_path)
+    print("{}: {} level(s), {} mission(s); lint: {}".format(spec.title, len(spec.levels), len(spec.missions),
+                                                           gdd_lint.summary(spec.flags)))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

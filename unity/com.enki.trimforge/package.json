@@ -1,0 +1,9 @@
+{
+  "name": "com.enki.trimforge",
+  "version": "0.1.0",
+  "displayName": "TrimForge Game Configurator",
+  "description": "Imports TrimForge assets (manifest-driven import settings, materials per render pipeline, colliders, prefabs) and builds levels from a TrimForge GameSpec and approved 2D plan.",
+  "unity": "2022.3",
+  "author": { "name": "Enki2112" },
+  "keywords": ["trimforge", "level", "gdd", "configurator"]
+}
