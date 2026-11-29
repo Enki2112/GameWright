@@ -19,7 +19,7 @@
 3. Blockout pass 2: doors and corridors (ProBuilder/CSG in Unity; Geometry Script or modeling tools in UE), stairs between floors, NavMesh bake.
 4. Interactive 2D plan editor (Unity UI Toolkit window and/or a web page): drag rooms, move doors and triggers, then Approve.
 5. Then Dress → Wire → Validate per docs/SPEC.md. First slice: one indoor mission level, Unity + ATPC + one AI system.
-6. GDD reader: parse a `## Cutscenes` section (scene id, trigger, participants, boards, lines) into the GameSpec and hand each one to the `realtime-cutscenes` skill. Also parse concept/story board links per level and per cutscene.
+6. Done: the GDD reader parses `## Cutscenes`, the Overview preferences (Engine/Controller/AI/Platform, used by the Systems pick) and `## Appendix` (ignored). Still to do: hand each cutscene to the `realtime-cutscenes` skill from the engine plugins, and run the `gdd-to-gamewright` skill on real GDDs.
 7. Ask Rodney the open questions in docs/SPEC.md before choosing engine order and default controllers.
 
 ## Kickoff prompt

@@ -49,6 +49,13 @@ def lint(g: GameSpec) -> List[dict]:
         add("warn", "Characters", "No player character described.")
     if not g.ui:
         add("info", "UI", "No screens listed; default splash, main menu, settings, pause, HUD and game over will be generated.")
+    for c in g.cutscenes:
+        if not c.trigger:
+            add("warn", "Cutscene " + c.name, "No trigger (objective, room or event).")
+        if not c.exit:
+            add("warn", "Cutscene " + c.name, "No exit state (what gameplay resumes into).")
+        if c.level and g.level(c.level) is None:
+            add("error", "Cutscene " + c.name, "Refers to unknown level '{}'.".format(c.level))
     if not g.music:
         add("info", "Music", "No music zones; one ambient zone per level will be created.")
     return out

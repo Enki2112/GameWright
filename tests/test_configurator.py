@@ -107,3 +107,17 @@ def test_engine_files_parse():
     for f in glob.glob(os.path.join(ROOT, "unity", "**", "*.cs"), recursive=True):
         src = open(f, encoding="utf-8").read()
         assert src.count("{") == src.count("}"), f
+
+
+def test_cutscenes_prefs_appendix():
+    g = gdd_reader.read(TEMPLATE)
+    assert g.preferences == {"platform": "PC", "engine": "Unity 6 URP", "controller": "ATPC", "ai": "Blaze AI"}
+    c = g.cutscenes[0]
+    assert c.id == "c01_power_restored" and c.level == "research_station"
+    assert c.participants == ["Mara Kade", "Doctor Venn"] and c.boards == ["boards/c01_power_restored.pdf"]
+    assert c.exit.startswith("player control")
+    assert len(g.sfx) == 3  # cutscene bullets did not leak into SFX
+    assert gdd_lint.lint(g) == []
+    g2 = gdd_reader.read("# X\n## Cutscenes\n### Cutscene: Intro (level: Nope)\n- Participants: A\n## Appendix\n- Room (3 x 3 m)\n")
+    msgs = " ".join(i["message"] for i in gdd_lint.lint(g2))
+    assert "No trigger" in msgs and "unknown level 'nope'" in msgs and not g2.levels

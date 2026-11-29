@@ -44,10 +44,17 @@ def main(argv=None):
         sug = SY.suggest(spec.needs, installed, engine, prefer=[x for x in a.prefer.split(",") if x])
         spec.systems.engine = engine
         spec.systems.suggestions = sug
-        if sug.get("controller") and not spec.systems.controller:
-            spec.systems.controller = sug["controller"][0]["id"]
-        if sug.get("ai") and not spec.systems.ai:
-            spec.systems.ai = [sug["ai"][0]["id"]]
+        pref = {k: v.lower() for k, v in spec.preferences.items()}
+        def pick(kind, wanted):
+            for r in sug.get(kind, []):
+                if wanted and (wanted in r["name"].lower() or wanted.replace(" ", "_") == r["id"]):
+                    return r["id"]
+            return sug[kind][0]["id"] if sug.get(kind) else ""
+        if not spec.systems.controller:
+            spec.systems.controller = pick("controller", pref.get("controller", ""))
+        if not spec.systems.ai:
+            a = pick("ai", pref.get("ai", ""))
+            spec.systems.ai = [a] if a else []
         out = ["# Systems ({})".format(engine), "", "Installed: " + (", ".join(s["name"] for s in installed) or "none found"), ""]
         for kind in ("controller", "ai", "framework"):
             out.append("## " + kind.title())

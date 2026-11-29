@@ -96,6 +96,18 @@ class SfxEvent:
 
 
 @dataclass
+class Cutscene:
+    id: str
+    name: str
+    level: str = ""
+    trigger: str = ""
+    participants: List[str] = field(default_factory=list)
+    boards: List[str] = field(default_factory=list)
+    lines: str = ""
+    exit: str = ""
+
+
+@dataclass
 class Systems:
     engine: str = "unity"
     controller: str = ""
@@ -118,6 +130,8 @@ class GameSpec:
     music: List[MusicZone] = field(default_factory=list)
     ui: List[UIScreen] = field(default_factory=list)
     sfx: List[SfxEvent] = field(default_factory=list)
+    cutscenes: List[Cutscene] = field(default_factory=list)
+    preferences: dict = field(default_factory=dict)      # engine / controller / ai / platform from Overview
     systems: Systems = field(default_factory=Systems)
     flags: List[dict] = field(default_factory=list)      # {"severity", "where", "message"} from lint
     version: int = SCHEMA_VERSION
@@ -162,7 +176,8 @@ class GameSpec:
 
 def from_dict(d: dict) -> GameSpec:
     d = dict(d)
-    g = GameSpec(**{k: v for k, v in d.items() if k in ("title", "genre", "camera", "summary", "needs", "flags", "version")})
+    g = GameSpec(**{k: v for k, v in d.items() if k in ("title", "genre", "camera", "summary", "needs", "flags", "version", "preferences")})
+    g.cutscenes = [Cutscene(**c) for c in d.get("cutscenes", [])]
     for L in d.get("levels", []):
         rooms = [Room(**r) for r in L.get("rooms", [])]
         g.levels.append(Level(**dict({k: v for k, v in L.items() if k != "rooms"}, rooms=rooms)))

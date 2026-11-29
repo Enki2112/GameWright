@@ -8,7 +8,7 @@ An optional AI pass (Claude) can fill gaps; it is not required.
 import re
 from typing import List, Optional, Tuple
 
-from .gamespec import (GameSpec, Level, Room, Mission, Objective, Actor, Item, MusicZone, UIScreen, SfxEvent, slug)
+from .gamespec import (GameSpec, Level, Room, Mission, Objective, Actor, Item, MusicZone, UIScreen, SfxEvent, Cutscene, slug)
 
 SECTION_KEYS = [
     ("overview", ["overview", "summary", "concept", "pitch", "about"]),
@@ -20,6 +20,8 @@ SECTION_KEYS = [
     ("music", ["music", "audio", "soundtrack"]),
     ("ui", ["ui", "menus", "menu", "screens", "hud", "interface"]),
     ("sfx", ["sfx", "sound effects", "sounds"]),
+    ("cutscenes", ["cutscene", "cutscenes", "cinematic", "cinematics", "cinematics list"]),
+    ("appendix", ["appendix", "lore", "notes", "business", "marketing", "references"]),
 ]
 
 SIZE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:m)?\s*[x×*]\s*(\d+(?:\.\d+)?)\s*m\b", re.I)
@@ -129,12 +131,15 @@ def read(md: str, title_hint: str = "") -> GameSpec:
     section = None
     level: Optional[Level] = None
     mission: Optional[Mission] = None
+    cut: Optional[Cutscene] = None
     for depth, head, lines in blocks:
         if depth == 1 and head:
             g.title = re.sub(r"\s*[:\-–]?\s*(game design document|gdd)\s*[:\-–]?\s*", "", head, flags=re.I).strip(" :-–") or g.title
         sec = _section_of(head) if head else None
-        if sec and depth <= 2:
-            section, level, mission = sec, None, None
+        if depth <= 2 and head and depth >= 2:
+            section, level, mission, cut = sec, None, None, None  # unknown H2 sections are skipped, not merged
+        elif sec and depth <= 2:
+            section, level, mission, cut = sec, None, None, None
         elif head and depth >= 3 and section == "levels":
             name = _strip_label(head, "level")
             level = Level(id=slug(name), name=name)
@@ -146,6 +151,13 @@ def read(md: str, title_hint: str = "") -> GameSpec:
             if lm:
                 mission.level = slug(lm.group(1))
             g.missions.append(mission)
+        if head and depth >= 3 and section == "cutscenes":
+            name, _ = _name_and_rest(_strip_label(head, "cutscene"))
+            cut = Cutscene(id=slug(name), name=name)
+            lm = re.search(r"level\s*[:=]\s*([^)]+)", head, re.I)
+            if lm:
+                cut.level = slug(lm.group(1))
+            g.cutscenes.append(cut)
         body = "\n".join(lines)
         bl = _bullets(lines)
         if section == "overview":
@@ -154,6 +166,8 @@ def read(md: str, title_hint: str = "") -> GameSpec:
                 kl = k.strip(" *-").lower()
                 if kl in ("genre",):
                     g.genre = v.strip()
+                elif kl in ("engine", "controller", "ai", "platform", "platforms", "render pipeline"):
+                    g.preferences[kl.replace(" ", "_")] = v.strip()
                 elif kl in ("camera", "perspective", "view"):
                     g.camera = v.strip()
             text = " ".join(l.strip() for l in lines if l.strip() and not l.strip().startswith(("-", "*")))
@@ -205,6 +219,20 @@ def read(md: str, title_hint: str = "") -> GameSpec:
                 low = b.lower()
                 kind = next((k for k, ws in UI_KINDS if any(w in low for w in ws)), "menu")
                 g.ui.append(UIScreen(id=slug(name), name=name, kind=kind))
+        elif section == "cutscenes" and cut is not None:
+            for b in bl:
+                k, _, v = b.partition(":")
+                k = k.strip().lower()
+                if k == "trigger":
+                    cut.trigger = v.strip()
+                elif k == "participants":
+                    cut.participants = [x.strip() for x in v.split(",") if x.strip()]
+                elif k == "boards":
+                    cut.boards = [x.strip() for x in re.split(r",|\s+(?=https?://)", v) if x.strip()]
+                elif k == "lines":
+                    cut.lines = v.strip()
+                elif k == "exit":
+                    cut.exit = v.strip()
         elif section == "sfx":
             for b in bl:
                 name, rest = _name_and_rest(b)

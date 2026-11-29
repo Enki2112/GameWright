@@ -5,6 +5,9 @@ A short paragraph about the game.
 - Genre: third-person stealth shooter
 - Camera: third-person, over the shoulder
 - Platform: PC
+- Engine: Unity 6 URP
+- Controller: ATPC
+- AI: Blaze AI
 
 ## Levels
 ### Level: Research Station
@@ -55,6 +58,17 @@ A short paragraph about the game.
 - Footstep: on every step, by surface
 - Keycard accept: when a door unlocks
 - Generator start: when the generator is activated
+
+## Cutscenes
+### Cutscene: C01 Power Restored (level: Research Station)
+- Trigger: Activate the generator in the Generator Room
+- Participants: Mara Kade, Doctor Venn
+- Boards: boards/c01_power_restored.pdf
+- Lines: script/c01.txt
+- Exit: player control in the Generator Room, objective 4 active
+
+## Appendix
+Lore, pitch and business notes stay here; GameWright does not parse this section.
 
 <!--
 Rules the reader understands:
