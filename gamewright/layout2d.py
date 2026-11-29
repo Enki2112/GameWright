@@ -31,6 +31,7 @@ class PlacedRoom:
     kind: str = "room"
     tags: List[str] = field(default_factory=list)
     music: str = ""
+    locked: bool = False        # position set by hand (plan editor / JSON); re-runs keep it
 
     @property
     def cx(self):
@@ -98,7 +99,9 @@ def _start_room(L: Level):
     return next((r for r in L.rooms if "start" in r.tags), L.rooms[0])
 
 
-def layout(L: Level, metrics: Optional[dict] = None) -> Plan:
+def layout(L: Level, metrics: Optional[dict] = None, overrides: Optional[Dict[str, Tuple[float, float]]] = None) -> Plan:
+    """Place rooms from the level graph. `overrides` (room id -> (x, y)) pins hand-placed rooms; they are
+    marked locked and corridors are routed to where they actually are."""
     m = dict(DEFAULT_METRICS, **(metrics or {}))
     plan = Plan(level=L.id, metrics=m)
     if not L.rooms:
@@ -161,6 +164,9 @@ def layout(L: Level, metrics: Optional[dict] = None) -> Plan:
                 seen.add(nid)
                 order.append(nid)
                 pending = [x for x in pending if x.id != nid]
+    for rid, (x, y) in (overrides or {}).items():
+        if rid in placed:
+            placed[rid].x, placed[rid].y, placed[rid].locked = float(x), float(y), True
     plan.rooms = [placed[r.id] for r in L.rooms if r.id in placed]
     # corridors / stairs
     done = set()
@@ -304,11 +310,30 @@ def run_checks(spec: GameSpec, L: Level, plan: Plan) -> List[dict]:
     return out
 
 
-def plan_level(spec: GameSpec, L: Level, metrics: Optional[dict] = None) -> Plan:
-    p = layout(L, metrics)
+def plan_level(spec: GameSpec, L: Level, metrics: Optional[dict] = None, previous: Optional[Plan] = None) -> Plan:
+    """Plan a level. With `previous` (the existing <level>.plan.json) a re-run keeps its metrics, its locked
+    room positions and its approval, but approval only survives when the new plan is identical to the
+    approved one; any change to what would be built sends it back to draft."""
+    m = dict(previous.metrics) if previous else {}
+    m.update(metrics or {})
+    pins = {r.id: (r.x, r.y) for r in previous.rooms if r.locked} if previous else {}
+    p = layout(L, m, pins)
     critical_path(spec, L, p)
     run_checks(spec, L, p)
+    if previous and previous.approved:
+        p.approved = fingerprint(p) == fingerprint(previous)
     return p
+
+
+def fingerprint(plan: Plan) -> str:
+    """What blockout builds from: room geometry, links, stairs, objectives and metrics (not checks or flags)."""
+    rnd = lambda v: round(float(v), 3)
+    rooms = sorted((r.id, rnd(r.x), rnd(r.y), rnd(r.w), rnd(r.d), r.floor, rnd(r.height), r.kind, sorted(r.tags)) for r in plan.rooms)
+    links = sorted(tuple(sorted((c.a, c.b))) for c in plan.corridors)  # routes/widths follow from rooms + metrics
+    stairs = sorted(tuple(sorted(s)) for s in plan.stairs)
+    objs = [(int(n), rid, text) for n, rid, text in plan.objectives]
+    metrics = sorted((k, json.dumps(v)) for k, v in plan.metrics.items())
+    return json.dumps([rooms, links, stairs, objs, metrics])
 
 
 # ------------------------------------------------------------------ SVG

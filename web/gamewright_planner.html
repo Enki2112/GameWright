@@ -616,7 +616,7 @@ const GW = (() => {
   const ZONE_COLOURS = ["#1f6f6a", "#6a4c93", "#8a5a2b", "#2f5d8a", "#7a2e4a", "#4f6b2a", "#5a5f6a"];
 
   const placedRoom = (r, x, y) => ({ id: r.id, name: r.name, x, y, w: r.size_m[0], d: r.size_m[1], floor: r.floor,
-    height: r.height_m, kind: r.kind, tags: [...r.tags], music: r.music });
+    height: r.height_m, kind: r.kind, tags: [...r.tags], music: r.music, locked: false });
   const cx = r => r.x + r.w / 2, cy = r => r.y + r.d / 2;
   const overlaps = (a, o, gap = 0) => !(a.x + a.w + gap <= o.x || o.x + o.w + gap <= a.x || a.y + a.d + gap <= o.y || o.y + o.d + gap <= a.y);
   const startRoom = L => L.rooms.find(r => r.tags.includes("start")) || L.rooms[0];
@@ -700,7 +700,7 @@ const GW = (() => {
     const plan = { level: L.id, rooms: [], corridors: [], stairs: [], path: [], objectives: [], checks: [], metrics: m, approved: false };
     if (!L.rooms.length) return plan;
     const placed = place(L, m);
-    for (const [id, o] of Object.entries(overrides || {})) if (placed[id]) { placed[id].x = o.x; placed[id].y = o.y; placed[id].moved = true; }
+    for (const [id, o] of Object.entries(overrides || {})) if (placed[id]) { placed[id].x = o.x; placed[id].y = o.y; placed[id].moved = placed[id].locked = true; }
     plan.rooms = L.rooms.filter(r => placed[r.id]).map(r => placed[r.id]);
     const done = new Set();
     for (const r of L.rooms) for (const c of r.connects) {
@@ -778,7 +778,7 @@ const GW = (() => {
   function planJson(plan) {
     const d = {
       level: plan.level,
-      rooms: plan.rooms.map(r => ({ id: r.id, name: r.name, x: r.x, y: r.y, w: r.w, d: r.d, floor: r.floor, height: r.height, kind: r.kind, tags: r.tags, music: r.music })),
+      rooms: plan.rooms.map(r => ({ id: r.id, name: r.name, x: r.x, y: r.y, w: r.w, d: r.d, floor: r.floor, height: r.height, kind: r.kind, tags: r.tags, music: r.music, locked: !!r.locked })),
       corridors: plan.corridors, stairs: plan.stairs, path: plan.path, objectives: plan.objectives, checks: plan.checks,
       metrics: plan.metrics, approved: !!plan.approved,
     };

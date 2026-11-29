@@ -73,8 +73,20 @@ def main(argv=None):
     except ImportError:
         pass
     for L in spec.levels:
-        plan = layout2d.plan_level(spec, L)
-        plan.save(os.path.join(a.out, L.id + ".plan.json"))
+        plan_path = os.path.join(a.out, L.id + ".plan.json")
+        previous = None
+        if os.path.isfile(plan_path):
+            try:
+                previous = layout2d.Plan.load(plan_path)
+            except (OSError, ValueError, KeyError, TypeError) as e:
+                print("{}: could not read the existing plan ({}); generating a fresh one".format(L.id, e))
+        plan = layout2d.plan_level(spec, L, previous=previous)
+        if previous is not None:
+            kept = sum(1 for r in plan.rooms if r.locked)
+            state = "still approved" if plan.approved else (
+                "approval cleared: the plan changed, review and approve it again" if previous.approved else "draft")
+            print("{}: kept {} hand-placed room(s) and your metrics; {}".format(L.id, kept, state))
+        plan.save(plan_path)
         with open(os.path.join(a.out, L.id + ".plan.svg"), "w", encoding="utf-8") as f:
             f.write(layout2d.render_svg(plan, spec, "{} · {}".format(spec.title, L.name)))
         with open(os.path.join(a.out, L.id + ".elevation.svg"), "w", encoding="utf-8") as f:

@@ -19,6 +19,7 @@ namespace Enki.GameWright.Editor
         Vector2 scroll;
         string specJson, lintMd, systemsMd;
         string[] plans = new string[0];
+        readonly System.Collections.Generic.Dictionary<string, bool> approvedCache = new System.Collections.Generic.Dictionary<string, bool>();
         bool showLint, showSystems = true, showPlans = true, showPublish, buildFirst = true;
         Vector2 logScroll;
 
@@ -113,14 +114,16 @@ namespace Enki.GameWright.Editor
 
         void Load()
         {
-            specJson = lintMd = systemsMd = null; plans = new string[0];
+            specJson = lintMd = systemsMd = null; plans = new string[0]; approvedCache.Clear();
             if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return;
             string R(string f) { var p = Path.Combine(folder, f); return File.Exists(p) ? File.ReadAllText(p) : null; }
             specJson = R("gamespec.json"); lintMd = R("gdd_lint.md"); systemsMd = R("systems.md");
             plans = Directory.GetFiles(folder, "*.plan.json");
+            foreach (var p in plans) approvedCache[p] = GameWrightUtil.PlanApproved(File.ReadAllText(p));
         }
 
-        static bool IsApproved(string plan) => File.ReadAllText(plan).Contains("\"approved\": true");
+        // Cached at Load() so OnGUI does not read every plan file on each repaint.
+        bool IsApproved(string plan) => approvedCache.TryGetValue(plan, out var a) && a;
 
         int CurrentStage()
         {
@@ -221,7 +224,11 @@ namespace Enki.GameWright.Editor
                             if (GUILayout.Button(C("Approve", "approve", "Mark this 2D plan approved so blockout may use it"),
                                     EditorStyles.miniButtonMid, GUILayout.Width(Classic ? 84 : 60)))
                             {
-                                File.WriteAllText(p, File.ReadAllText(p).Replace("\"approved\": false", "\"approved\": true"));
+                                var updated = GameWrightUtil.SetPlanApproved(File.ReadAllText(p), true);
+                                if (updated == null)
+                                    EditorUtility.DisplayDialog("GameWright", Path.GetFileName(p) + " has no \"approved\" field. Re-run the GameWright CLI to regenerate it.", "OK");
+                                else
+                                    File.WriteAllText(p, updated);
                                 Load();
                             }
                         }
