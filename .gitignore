@@ -2,3 +2,5 @@ __pycache__/
 *.pyc
 out/
 .pytest_cache/
+dist/*.gitbundle
+dist/*.zip
