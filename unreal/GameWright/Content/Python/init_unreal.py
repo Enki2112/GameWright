@@ -14,6 +14,24 @@ def _menu():
     e.set_tool_tip("Build grey-box rooms from every approved plan in <Project>/GameWright")
     e.set_string_command(unreal.ToolMenuStringCommandType.PYTHON, "", "import gamewright_blockout as g; g.build_all()")
     tools.add_menu_entry("GameWright", e)
+    for name, label, tip, cmd in (
+            ("GameWrightPublishConfig", "GameWright: Publish › Create publish.json",
+             "Write <Project>/publish.json to fill in with your Steam, itch.io and Epic ids",
+             "import gamewright_publish as p; p.create_config()"),
+            ("GameWrightPublishCheck", "GameWright: Publish › Check",
+             "Check the packaged build and show what would be uploaded. Uploads nothing.",
+             "import gamewright_publish as p; p.check()"),
+            ("GameWrightPublishTest", "GameWright: Publish › Package + publish to test",
+             "Package (Shipping), check, and upload to the test destinations (Steam beta branch, itch.io test project, "
+             "Epic unlabelled)", "import gamewright_publish as p; p.publish_test()"),
+            ("GameWrightPublishLive", "GameWright: Publish › Go live…",
+             "Package, check, and upload to the live destinations after you confirm",
+             "import gamewright_publish as p; p.publish_live()")):
+        e = unreal.ToolMenuEntry(name=name, type=unreal.MultiBlockType.MENU_ENTRY)
+        e.set_label(label)
+        e.set_tool_tip(tip)
+        e.set_string_command(unreal.ToolMenuStringCommandType.PYTHON, "", cmd)
+        tools.add_menu_entry("GameWright", e)
     menus.refresh_all_widgets()
 
 

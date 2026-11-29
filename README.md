@@ -26,3 +26,6 @@ Open `out/research_station.plan.svg`. In Unity: Window > GameWright, browse to `
 
 Unity install: Package Manager > Add package from disk > `unity/com.enki.trimforge/package.json`.
 Unreal install: copy `unreal/GameWright` into `<Project>/Plugins/`, enable it, restart.
+
+## Publish
+One click to check a finished build and upload it to Steam (beta branch), itch.io and Epic. Going live needs confirmation. See [docs/PUBLISH.md](docs/PUBLISH.md).

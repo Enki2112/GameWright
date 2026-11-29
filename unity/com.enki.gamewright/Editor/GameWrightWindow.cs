@@ -19,10 +19,17 @@ namespace Enki.GameWright.Editor
         Vector2 scroll;
         string specJson, lintMd, systemsMd;
         string[] plans = new string[0];
-        bool showLint, showSystems = true, showPlans = true;
+        bool showLint, showSystems = true, showPlans = true, showPublish, buildFirst = true;
+        Vector2 logScroll;
 
         const string IconDir = "Packages/com.enki.gamewright/Editor/Icons/";
         static Texture2D Tex(string n) => AssetDatabase.LoadAssetAtPath<Texture2D>(IconDir + n + ".png");
+
+        // Optional original branded look (header banner, icons on buttons). Native editor style is the default.
+        const string LookKey = "GameWright.ClassicLook";
+        static bool Classic => EditorPrefs.GetBool(LookKey, false);
+        static GUIContent C(string text, string icon, string tip) =>
+            Classic ? new GUIContent(" " + text, Tex(icon), tip) : new GUIContent(text, tip);
 
         [MenuItem("Window/GameWright")]
         static void Open()
@@ -38,7 +45,70 @@ namespace Enki.GameWright.Editor
             showLint = EditorPrefs.GetBool("GameWright.ShowLint", false);
             showSystems = EditorPrefs.GetBool("GameWright.ShowSystems", true);
             showPlans = EditorPrefs.GetBool("GameWright.ShowPlans", true);
+            showPublish = EditorPrefs.GetBool("GameWright.ShowPublish", false);
+            buildFirst = EditorPrefs.GetBool("GameWright.BuildFirst", true);
             Load();
+        }
+
+        void OnInspectorUpdate() { if (GameWrightPublish.Busy) Repaint(); }
+
+        void PublishSection()
+        {
+            using (new EditorGUI.DisabledScope(GameWrightPublish.Busy))
+            {
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    EditorGUILayout.LabelField(new GUIContent("Config", GameWrightPublish.ConfigPath), GUILayout.Width(60));
+                    EditorGUILayout.SelectableLabel(Path.GetFileName(GameWrightPublish.ConfigPath), GUILayout.Height(18));
+                    if (GUILayout.Button(new GUIContent(File.Exists(GameWrightPublish.ConfigPath) ? "Show" : "Create",
+                            "Create publish.json (stores, app ids, build folders) or show it"), EditorStyles.miniButton, GUILayout.Width(56)))
+                        GameWrightPublish.CreateConfig();
+                    if (GUILayout.Button(new GUIContent("…", "Choose a different publish.json"), EditorStyles.miniButton, GUILayout.Width(24)))
+                    {
+                        var f = EditorUtility.OpenFilePanel("publish.json", GameWrightPublish.ProjectRoot, "json");
+                        if (!string.IsNullOrEmpty(f)) GameWrightPublish.ConfigPath = f;
+                    }
+                }
+                GameWrightPublish.Python = EditorGUILayout.TextField(new GUIContent("Python", "Python 3 used to run the GameWright publisher"), GameWrightPublish.Python);
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    GameWrightPublish.CliRoot = EditorGUILayout.TextField(new GUIContent("GameWright folder",
+                        "Folder that contains the gamewright Python package (the GameWright repo)"), GameWrightPublish.CliRoot);
+                    if (GUILayout.Button("…", EditorStyles.miniButton, GUILayout.Width(24)))
+                    {
+                        var f = EditorUtility.OpenFolderPanel("GameWright folder", GameWrightPublish.CliRoot, "");
+                        if (!string.IsNullOrEmpty(f)) GameWrightPublish.CliRoot = f;
+                    }
+                }
+                var b = EditorGUILayout.ToggleLeft(new GUIContent("Build before publishing", "Build every platform listed in publish.json first"), buildFirst);
+                if (b != buildFirst) { buildFirst = b; EditorPrefs.SetBool("GameWright.BuildFirst", b); }
+                var ready = File.Exists(GameWrightPublish.ConfigPath);
+                using (new EditorGUI.DisabledScope(!ready))
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    if (GUILayout.Button(new GUIContent("Check", "Check the build and show what would be uploaded. Uploads nothing."), EditorStyles.miniButtonLeft))
+                        GameWrightPublish.Check();
+                    if (GUILayout.Button(new GUIContent("Publish to test", "Build (optional), check, and upload to the test destinations: Steam beta branch, itch.io test project, Epic (not labelled)"),
+                            EditorStyles.miniButtonMid))
+                        GameWrightPublish.PublishTest(buildFirst);
+                    if (GUILayout.Button(new GUIContent("Go live…", "Upload to the live destinations after you confirm"), EditorStyles.miniButtonRight))
+                        GameWrightPublish.PublishLive(buildFirst);
+                }
+                if (!ready) EditorGUILayout.LabelField("Create publish.json and fill in your store ids first.", EditorStyles.miniLabel);
+            }
+            string log;
+            lock (GameWrightPublish.Log) log = GameWrightPublish.Log.ToString();
+            if (log.Length > 0)
+            {
+                logScroll = EditorGUILayout.BeginScrollView(logScroll, GUILayout.MinHeight(80), GUILayout.MaxHeight(220));
+                EditorGUILayout.SelectableLabel(log, EditorStyles.wordWrappedMiniLabel, GUILayout.ExpandHeight(true));
+                EditorGUILayout.EndScrollView();
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    GUILayout.FlexibleSpace();
+                    if (GUILayout.Button("Clear", EditorStyles.miniButton, GUILayout.Width(50))) lock (GameWrightPublish.Log) GameWrightPublish.Log.Clear();
+                }
+            }
         }
 
         void Load()
@@ -76,6 +146,12 @@ namespace Enki.GameWright.Editor
 
         void OnGUI()
         {
+            if (Classic)
+            {
+                var header = Tex("header");
+                if (header != null)
+                    GUI.DrawTexture(GUILayoutUtility.GetRect(position.width, Mathf.Min(96f, position.width * 96f / 720f)), header, ScaleMode.ScaleAndCrop);
+            }
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
                 var label = string.IsNullOrEmpty(folder) ? "Choose output folder…" : Path.GetFileName(folder);
@@ -83,6 +159,13 @@ namespace Enki.GameWright.Editor
                         ? "Pick the folder written by python -m gamewright" : folder), EditorStyles.toolbarButton)) BrowseFolder();
                 if (GUILayout.Button(new GUIContent("Reload", "Read the files again"), EditorStyles.toolbarButton)) Load();
                 GUILayout.FlexibleSpace();
+                if (GUILayout.Button(new GUIContent("Look", "Native editor style or the classic GameWright look"), EditorStyles.toolbarDropDown))
+                {
+                    var m = new GenericMenu();
+                    m.AddItem(new GUIContent("Native (match Unity)"), !Classic, () => { EditorPrefs.SetBool(LookKey, false); Repaint(); });
+                    m.AddItem(new GUIContent("Classic GameWright"), Classic, () => { EditorPrefs.SetBool(LookKey, true); Repaint(); });
+                    m.ShowAsContext();
+                }
                 if (GUILayout.Button(new GUIContent("?", "How GameWright works"), EditorStyles.toolbarButton))
                     EditorUtility.DisplayDialog("GameWright",
                         "Run the GameWright CLI on your GDD:\n  python -m gamewright GDD.md --out <folder> --project <this project>\n\n" +
@@ -109,6 +192,9 @@ namespace Enki.GameWright.Editor
                 EditorGUILayout.Space(8);
                 EditorGUILayout.LabelField("Run the GameWright CLI on your GDD, then choose its output folder.", EditorStyles.wordWrappedMiniLabel);
                 if (GUILayout.Button("Choose output folder…", GUILayout.Width(170))) BrowseFolder();
+                // Publishing works for any finished game, with or without a GDD plan.
+                EditorGUILayout.Space(8);
+                if (showPublish = Section(showPublish, "Publish (Steam, itch.io, Epic)", "GameWright.ShowPublish")) PublishSection();
                 return;
             }
 
@@ -128,12 +214,12 @@ namespace Enki.GameWright.Editor
                     {
                         EditorGUILayout.LabelField(new GUIContent(Path.GetFileName(p).Replace(".plan.json", ""), p), GUILayout.MinWidth(100));
                         GUILayout.Label(approved ? "Approved" : "Draft", EditorStyles.miniLabel, GUILayout.Width(56));
-                        if (GUILayout.Button(new GUIContent("Open", "Open the top-down plan in your browser"), EditorStyles.miniButtonLeft, GUILayout.Width(48)))
+                        if (GUILayout.Button(C("Open", "plan", "Open the top-down plan in your browser"), EditorStyles.miniButtonLeft, GUILayout.Width(Classic ? 70 : 48)))
                             Application.OpenURL("file:///" + p.Replace(".plan.json", ".plan.svg").Replace("\\", "/"));
                         using (new EditorGUI.DisabledScope(approved))
                         {
-                            if (GUILayout.Button(new GUIContent("Approve", "Mark this 2D plan approved so blockout may use it"),
-                                    EditorStyles.miniButtonMid, GUILayout.Width(60)))
+                            if (GUILayout.Button(C("Approve", "approve", "Mark this 2D plan approved so blockout may use it"),
+                                    EditorStyles.miniButtonMid, GUILayout.Width(Classic ? 84 : 60)))
                             {
                                 File.WriteAllText(p, File.ReadAllText(p).Replace("\"approved\": false", "\"approved\": true"));
                                 Load();
@@ -141,13 +227,14 @@ namespace Enki.GameWright.Editor
                         }
                         using (new EditorGUI.DisabledScope(!approved))
                         {
-                            if (GUILayout.Button(new GUIContent("Blockout", "Build grey-box rooms, corridors and stairs from the approved plan"),
-                                    EditorStyles.miniButtonRight, GUILayout.Width(64)))
+                            if (GUILayout.Button(C("Blockout", "blockout", "Build grey-box rooms, corridors and stairs from the approved plan"),
+                                    EditorStyles.miniButtonRight, GUILayout.Width(Classic ? 88 : 64)))
                                 BlockoutBuilder.Build(p);
                         }
                     }
                 }
             }
+            if (showPublish = Section(showPublish, "Publish (Steam, itch.io, Epic)", "GameWright.ShowPublish")) PublishSection();
             EditorGUILayout.Space(6);
             EditorGUILayout.LabelField("Dress, Wire and Validate are coming in the next stages.", EditorStyles.centeredGreyMiniLabel);
             EditorGUILayout.EndScrollView();

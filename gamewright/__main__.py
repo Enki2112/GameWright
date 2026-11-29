@@ -1,4 +1,5 @@
 """CLI: python -m gamewright <GDD.md> --out <dir> [--project <Unity/Unreal project>] [--engine unity|unreal]
+     python -m gamewright publish [--init] [--dry-run] [--live --yes] [--stores steam,itch,epic]
 
 Writes gamespec.json, gdd_lint.md, systems.md and, per level, <level>.plan.json, <level>.plan.svg and
 <level>.elevation.svg. Nothing is built in the engine until the plan is approved (set "approved": true
@@ -12,13 +13,18 @@ from .gamespec import GameSpec, merge
 
 
 def main(argv=None):
+    import sys
+    args = list(sys.argv[1:] if argv is None else argv)
+    if args and args[0] == "publish":
+        from . import publish
+        return publish.main(args[1:])
     ap = argparse.ArgumentParser(prog="gamewright")
     ap.add_argument("gdd")
     ap.add_argument("--out", default="gamewright_out")
     ap.add_argument("--project", default="")
     ap.add_argument("--engine", default="")
     ap.add_argument("--prefer", default="atpc", help="comma list of system ids to prefer")
-    a = ap.parse_args(argv)
+    a = ap.parse_args(args)
     os.makedirs(a.out, exist_ok=True)
     with open(a.gdd, "r", encoding="utf-8") as f:
         md = f.read()
