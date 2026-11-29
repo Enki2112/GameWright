@@ -25,9 +25,9 @@ namespace Enki.GameWright.Editor
         const string IconDir = "Packages/com.enki.gamewright/Editor/Icons/";
         static Texture2D Tex(string n) => AssetDatabase.LoadAssetAtPath<Texture2D>(IconDir + n + ".png");
 
-        // Optional original branded look (header banner, icons on buttons). Native editor style is the default.
+        // Original branded look (header banner, icons on buttons) is the default; native editor style is optional.
         const string LookKey = "GameWright.ClassicLook";
-        static bool Classic => EditorPrefs.GetBool(LookKey, false);
+        static bool Classic => EditorPrefs.GetBool(LookKey, true);
         static GUIContent C(string text, string icon, string tip) =>
             Classic ? new GUIContent(" " + text, Tex(icon), tip) : new GUIContent(text, tip);
 
