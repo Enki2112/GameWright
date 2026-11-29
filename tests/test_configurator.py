@@ -1,6 +1,7 @@
 import ast
 import glob
 import json
+import re
 import os
 import sys
 import xml.dom.minidom
@@ -106,7 +107,10 @@ def test_engine_files_parse():
         json.load(open(f, encoding="utf-8"))
     for f in glob.glob(os.path.join(ROOT, "unity", "**", "*.cs"), recursive=True):
         src = open(f, encoding="utf-8").read()
-        assert src.count("{") == src.count("}"), f
+        # ignore braces inside string/char literals and comments
+        code = re.sub(r'@"(?:[^"]|"")*"|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])\'|//[^\n]*|/\*.*?\*/', "", src, flags=re.S)
+        assert code.count("{") == code.count("}"), f
+        assert code.count("(") == code.count(")"), f
 
 
 def test_cutscenes_prefs_appendix():
