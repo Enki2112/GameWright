@@ -1,0 +1,11 @@
+{
+  "name": "Enki.GameWright.Editor",
+  "rootNamespace": "Enki.GameWright.Editor",
+  "references": [
+    "Enki.GameWright"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "autoReferenced": true
+}

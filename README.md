@@ -1,4 +1,4 @@
-# TrimForge Game Configurator
+# GameWright
 
 From a game design document to a playable level in Unity or Unreal, in reviewed stages:
 
@@ -13,15 +13,16 @@ Companion to [TrimForge](https://github.com/Enki2112/TrimForge), which prepares 
 | Part | State |
 |---|---|
 | GameSpec, GDD reader, GDD lint, 2D planner (SVG map + elevation + checks), systems scan/suggest, CLI | Built, tested (pytest) |
-| Unity package `com.enki.trimforge`: TrimForge asset import (manifest → import settings, pipeline material, ORM repack, collider, prefab), Configurator window (lint, systems, plans, approve), room blockout | Written, **not yet compiled in Unity** |
-| Unreal plugin `TrimForge`: import queue → static meshes, textures, material instances, Nanite by preset; Tools menu + auto-poll | Written, **not yet run in UE 5.8** |
+| Unity package `com.enki.gamewright`: GameWright window (lint, systems, plans, approve), room blockout, `GameWrightRoom` markers | Written, **not yet compiled in Unity** |
+| Unreal plugin `GameWright`: Tools > GameWright > Blockout from approved plans | Written, **not yet run in UE 5.8** |
+| Asset import from TrimForge | Lives in TrimForge as **TrimForge Bridge** (`engine/` in the TrimForge repo); GameWright reads its data when present |
 | Dress, Wire, Validate stages | Spec only (docs/SPEC.md) |
 
 ## Try it
 ```
-python -m configurator docs/GDD_TEMPLATE.md --out out --project "D:/Game Projects/MyUnityGame"
+python -m gamewright docs/GDD_TEMPLATE.md --out "D:/Game Projects/MyGame/GameWright" --project "D:/Game Projects/MyUnityGame"
 ```
-Open `out/research_station.plan.svg`. In Unity: Window > TrimForge > Configurator, browse to `out`, Approve, Blockout.
+Open `out/research_station.plan.svg`. In Unity: Window > GameWright, browse to `out`, Approve, Blockout.
 
 Unity install: Package Manager > Add package from disk > `unity/com.enki.trimforge/package.json`.
-Unreal install: copy `unreal/TrimForge` into `<Project>/Plugins/`, enable it, restart.
+Unreal install: copy `unreal/GameWright` into `<Project>/Plugins/`, enable it, restart.

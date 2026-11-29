@@ -1,4 +1,4 @@
-"""GameSpec: the single editable description of a game the configurator builds from.
+"""GameSpec: the single editable description of a game GameWright builds from.
 
 Stored as JSON (always) or YAML (if PyYAML is installed). Every generated item
 keeps a stable id so re-runs update instead of duplicating, and `locked: true`

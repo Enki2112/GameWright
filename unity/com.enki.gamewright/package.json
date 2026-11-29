@@ -1,0 +1,16 @@
+{
+  "name": "com.enki.gamewright",
+  "version": "0.1.0",
+  "displayName": "GameWright",
+  "description": "From a game design document to a playable level: GDD lint, controller/AI suggestions, an approved 2D plan, then blockout, dressing, gameplay wiring and validation. Reads TrimForge Bridge asset data when present.",
+  "unity": "2022.3",
+  "author": {
+    "name": "Enki2112"
+  },
+  "keywords": [
+    "gamewright",
+    "level design",
+    "gdd",
+    "blockout"
+  ]
+}

@@ -2,15 +2,15 @@ using System.IO;
 using UnityEditor;
 using UnityEngine;
 
-namespace Enki.TrimForge.Editor
+namespace Enki.GameWright.Editor
 {
     /// <summary>
-    /// Window > TrimForge > Configurator. Stage 1 here: load the GameSpec + 2D plans produced by
-    /// `python -m configurator <GDD.md> --out <folder> --project <this project>`, show lint, systems
+    /// Window > GameWright. Stage 1 here: load the GameSpec + 2D plans produced by
+    /// `python -m gamewright <GDD.md> --out <folder> --project <this project>`, show lint, systems
     /// and plans, and approve a plan. Later stages (blockout, dress, wire, validate) are added by Claude Code
     /// following docs/SPEC.md; their buttons are shown disabled until then.
     /// </summary>
-    public class ConfiguratorWindow : EditorWindow
+    public class GameWrightWindow : EditorWindow
     {
         string folder;
         Vector2 scroll;
@@ -18,10 +18,10 @@ namespace Enki.TrimForge.Editor
         string[] plans = new string[0];
         Texture2D planPreview;
 
-        [MenuItem("Window/TrimForge/Configurator")]
-        static void Open() => GetWindow<ConfiguratorWindow>("TrimForge Configurator");
+        [MenuItem("Window/GameWright")]
+        static void Open() => GetWindow<GameWrightWindow>("GameWright");
 
-        void OnEnable() { folder = EditorPrefs.GetString("TrimForge.ConfiguratorFolder", ""); Load(); }
+        void OnEnable() { folder = EditorPrefs.GetString("GameWright.OutputFolder", ""); Load(); }
 
         void Load()
         {
@@ -35,17 +35,17 @@ namespace Enki.TrimForge.Editor
         void OnGUI()
         {
             EditorGUILayout.Space(6);
-            EditorGUILayout.LabelField("TrimForge Game Configurator", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("GameWright", EditorStyles.boldLabel);
             EditorGUILayout.HelpBox("1 Read GDD → 2 Systems → 3 2D plan (approve) → 4 Blockout → 5 Dress → 6 Wire → 7 Validate.\n" +
-                                    "Run the configurator CLI on your GDD, then pick its output folder here.", MessageType.Info);
+                                    "Run the GameWright CLI on your GDD, then pick its output folder here.", MessageType.Info);
             using (new EditorGUILayout.HorizontalScope())
             {
-                EditorGUILayout.LabelField(new GUIContent("Output folder", "Folder written by python -m configurator"), GUILayout.Width(90));
+                EditorGUILayout.LabelField(new GUIContent("Output folder", "Folder written by python -m gamewright"), GUILayout.Width(90));
                 EditorGUILayout.SelectableLabel(string.IsNullOrEmpty(folder) ? "(none)" : folder, GUILayout.Height(18));
-                if (GUILayout.Button(new GUIContent("Browse", "Pick the configurator output folder"), GUILayout.Width(70)))
+                if (GUILayout.Button(new GUIContent("Browse", "Pick the GameWright output folder"), GUILayout.Width(70)))
                 {
-                    var f = EditorUtility.OpenFolderPanel("Configurator output", folder, "");
-                    if (!string.IsNullOrEmpty(f)) { folder = f; EditorPrefs.SetString("TrimForge.ConfiguratorFolder", f); Load(); }
+                    var f = EditorUtility.OpenFolderPanel("GameWright output", folder, "");
+                    if (!string.IsNullOrEmpty(f)) { folder = f; EditorPrefs.SetString("GameWright.OutputFolder", f); Load(); }
                 }
                 if (GUILayout.Button(new GUIContent("Reload", "Read the files again"), GUILayout.Width(60))) Load();
             }

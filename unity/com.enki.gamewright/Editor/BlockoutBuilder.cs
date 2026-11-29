@@ -3,7 +3,7 @@ using System.IO;
 using UnityEditor;
 using UnityEngine;
 
-namespace Enki.TrimForge.Editor
+namespace Enki.GameWright.Editor
 {
     /// <summary>Grey-box blockout from an approved *.plan.json (metres; plan X → Unity X, plan Y → Unity -Z).</summary>
     public static class BlockoutBuilder
@@ -18,10 +18,10 @@ namespace Enki.TrimForge.Editor
         {
             var json = File.ReadAllText(planPath);
             var plan = JsonUtility.FromJson<Plan>(json);
-            if (!plan.approved) { EditorUtility.DisplayDialog("TrimForge", "Approve the 2D plan first.", "OK"); return; }
+            if (!plan.approved) { EditorUtility.DisplayDialog("GameWright", "Approve the 2D plan first.", "OK"); return; }
             var root = new GameObject("Blockout_" + plan.level);
-            Undo.RegisterCreatedObjectUndo(root, "TrimForge Blockout");
-            var pipe = TrimForgeAssetBuilder.Pipeline();
+            Undo.RegisterCreatedObjectUndo(root, "GameWright Blockout");
+            var pipe = GameWrightUtil.Pipeline();
             var mat = new Material(Shader.Find(pipe == "hdrp" ? "HDRP/Lit" : pipe == "urp" ? "Universal Render Pipeline/Lit" : "Standard"))
             { color = new Color(.62f, .64f, .67f), name = "M_Blockout" };
             foreach (var r in plan.rooms)
@@ -42,7 +42,7 @@ namespace Enki.TrimForge.Editor
             }
             // Corridors and door openings are cut by the next pass (CSG/ProBuilder) — see docs/SPEC.md stage 4.
             Selection.activeGameObject = root;
-            Debug.Log("[TrimForge] Blockout built for " + plan.level + " (" + plan.rooms.Length + " rooms). Doors/corridors: next pass.");
+            Debug.Log("[GameWright] Blockout built for " + plan.level + " (" + plan.rooms.Length + " rooms). Doors/corridors: next pass.");
         }
 
         static void Box(GameObject parent, string name, Vector3 centre, Vector3 size, Material m)

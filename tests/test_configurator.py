@@ -8,8 +8,8 @@ import xml.dom.minidom
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from configurator import gdd_reader, gdd_lint, layout2d, gamespec  # noqa: E402
-from configurator.__main__ import main  # noqa: E402
+from gamewright import gdd_reader, gdd_lint, layout2d, gamespec  # noqa: E402
+from gamewright.__main__ import main  # noqa: E402
 
 TEMPLATE = open(os.path.join(ROOT, "docs", "GDD_TEMPLATE.md"), encoding="utf-8").read()
 

@@ -1,8 +1,8 @@
-# Game Configurator spec
+# GameWright spec
 
 (Moved from TrimForge docs/HANDOFF.md; this repo is the source of truth now.)
 
-## Unity / Unreal: TrimForge Game Configurator
+## Unity / Unreal: GameWright
 
 ### 4.1 Asset intake (both engines)
 - **Unity package** (`com.enki.trimforge`, Unity 2022.3+ / 6, Built-in/URP/HDRP): `AssetPostprocessor` reads
@@ -57,14 +57,14 @@
 ### 4.5 Open questions to ask Rodney before building
 - Engine order: Unity first (ATPC), Unreal first (ALLOSTASIS on 5.8), or both together?
 - Default Unity render pipeline(s) and Unity version.
-- Which controller(s) the configurator should wire by default.
-- Should the configurator ship as a separate product from TrimForge (e.g. "TrimForge Configurator" / a new name)?
+- Which controller(s) GameWright should wire by default.
+- Should GameWright ship as a separate product from TrimForge (e.g. "GameWright" / a new name)?
 
 
 ## Improvement plan (agreed 2026-11-29)
 **Priorities**
-1. Two products, one slice at a time: ship TrimForge (DCC) first; the Game Configurator is a separate repo
-   (`TrimForge-Configurator`). Configurator first slice: one indoor mission level, Unity + ATPC + one AI system, end to end.
+1. Two products, one slice at a time: ship TrimForge (DCC) first; the GameWright is a separate repo
+   (`GameWright`). GameWright first slice: one indoor mission level, Unity + ATPC + one AI system, end to end.
 2. One-click **Make game-ready** (orient → Mesh Doctor → size → texel → rebake → names → send to engine) with preview,
    driven by the active preset.
 3. Golden test assets (10–20 real models: Tripo, scan, fused building, weapon, character) + GitHub Actions running

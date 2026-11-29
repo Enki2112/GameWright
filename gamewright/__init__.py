@@ -1,4 +1,4 @@
-"""TrimForge Game Configurator: GDD -> GameSpec -> systems -> 2D plan -> engine build."""
+"""GameWright: GDD -> GameSpec -> systems -> 2D plan -> engine build."""
 import os
 import sys
 

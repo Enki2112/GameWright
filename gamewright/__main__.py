@@ -1,4 +1,4 @@
-"""CLI: python -m configurator <GDD.md> --out <dir> [--project <Unity/Unreal project>] [--engine unity|unreal]
+"""CLI: python -m gamewright <GDD.md> --out <dir> [--project <Unity/Unreal project>] [--engine unity|unreal]
 
 Writes gamespec.json, gdd_lint.md, systems.md and, per level, <level>.plan.json, <level>.plan.svg and
 <level>.elevation.svg. Nothing is built in the engine until the plan is approved (set "approved": true
@@ -12,9 +12,9 @@ from .gamespec import GameSpec, merge
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="configurator")
+    ap = argparse.ArgumentParser(prog="gamewright")
     ap.add_argument("gdd")
-    ap.add_argument("--out", default="configurator_out")
+    ap.add_argument("--out", default="gamewright_out")
     ap.add_argument("--project", default="")
     ap.add_argument("--engine", default="")
     ap.add_argument("--prefer", default="atpc", help="comma list of system ids to prefer")
