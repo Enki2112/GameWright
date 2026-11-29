@@ -21,6 +21,13 @@
 5. Then Dress → Wire → Validate per docs/SPEC.md. First slice: one indoor mission level, Unity + ATPC + one AI system.
 6. Done: the GDD reader parses `## Cutscenes`, the Overview preferences (Engine/Controller/AI/Platform, used by the Systems pick) and `## Appendix` (ignored). Still to do: hand each cutscene to the `realtime-cutscenes` skill from the engine plugins, and run the `gdd-to-gamewright` skill on real GDDs.
 7. Ask Rodney the open questions in docs/SPEC.md before choosing engine order and default controllers.
+8. **Port Check** module (follow the `console-porting` skill):
+   - Scan a finished project for porting blockers: Windows-only APIs and native DLLs, plugins without console support, editor code in runtime, raw file paths, mouse-only UI, controller gaps, unabstracted save/Steam/Epic calls.
+   - Write `docs/PORTING.md` with a status per platform.
+   - Add an `IPlatformServices` layer (users, saves, achievements, presence, entitlements, suspend/resume) with PC implementations and console stubs that compile without any SDK.
+   - Add per-platform quality profiles and build scripts that skip cleanly when an SDK is missing.
+   - Never add console SDK files or NDA material to this repo. Real PS5/Xbox/Switch code goes in private platform folders only once Rodney has platform access.
+9. Window design: the Unity window now uses Unity's own editor styles (toolbar, a quiet stage line, foldouts, mini buttons, no header banner). Keep new UI in that style (see the `tool-ux-review` skill).
 
 ## Kickoff prompt
 > Open D:\Game Projects\GameWright (next to D:\Game Projects\TrimForge). Read CLAUDE.md, docs/HANDOFF.md

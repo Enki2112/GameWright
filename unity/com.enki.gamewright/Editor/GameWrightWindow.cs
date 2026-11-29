@@ -7,30 +7,39 @@ namespace Enki.GameWright.Editor
     /// <summary>
     /// Window > GameWright. Stage 1 here: load the GameSpec + 2D plans produced by
     /// `python -m gamewright <GDD.md> --out <folder> --project <this project>`, show lint, systems
-    /// and plans, and approve a plan. Later stages (blockout, dress, wire, validate) are added by Claude Code
-    /// following docs/SPEC.md; their buttons are shown disabled until then.
+    /// and plans, and approve a plan. Later stages (dress, wire, validate) are added by Claude Code
+    /// following docs/SPEC.md.
+    /// Layout follows Unity's own windows: a toolbar, a quiet stage line, foldout sections, plain list rows.
     /// </summary>
     public class GameWrightWindow : EditorWindow
     {
+        static readonly string[] Stages = { "Read GDD", "Systems", "2D plan", "Blockout", "Dress", "Wire", "Validate" };
+
         string folder;
         Vector2 scroll;
         string specJson, lintMd, systemsMd;
         string[] plans = new string[0];
-        Texture2D planPreview;
+        bool showLint, showSystems = true, showPlans = true;
 
         const string IconDir = "Packages/com.enki.gamewright/Editor/Icons/";
         static Texture2D Tex(string n) => AssetDatabase.LoadAssetAtPath<Texture2D>(IconDir + n + ".png");
-        static GUIContent Btn(string text, string icon, string tip) => new GUIContent(" " + text, Tex(icon), tip);
 
         [MenuItem("Window/GameWright")]
         static void Open()
         {
             var w = GetWindow<GameWrightWindow>();
             w.titleContent = new GUIContent("GameWright", Tex("logo"));
-            w.minSize = new Vector2(420, 420);
+            w.minSize = new Vector2(380, 320);
         }
 
-        void OnEnable() { folder = EditorPrefs.GetString("GameWright.OutputFolder", ""); Load(); }
+        void OnEnable()
+        {
+            folder = EditorPrefs.GetString("GameWright.OutputFolder", "");
+            showLint = EditorPrefs.GetBool("GameWright.ShowLint", false);
+            showSystems = EditorPrefs.GetBool("GameWright.ShowSystems", true);
+            showPlans = EditorPrefs.GetBool("GameWright.ShowPlans", true);
+            Load();
+        }
 
         void Load()
         {
@@ -41,60 +50,106 @@ namespace Enki.GameWright.Editor
             plans = Directory.GetFiles(folder, "*.plan.json");
         }
 
+        static bool IsApproved(string plan) => File.ReadAllText(plan).Contains("\"approved\": true");
+
+        int CurrentStage()
+        {
+            if (specJson == null) return 0;
+            if (plans.Length == 0) return 1;
+            foreach (var p in plans) if (IsApproved(p)) return 3;
+            return 2;
+        }
+
+        void BrowseFolder()
+        {
+            var f = EditorUtility.OpenFolderPanel("GameWright output", folder, "");
+            if (string.IsNullOrEmpty(f)) return;
+            folder = f; EditorPrefs.SetString("GameWright.OutputFolder", f); Load();
+        }
+
+        static bool Section(bool open, string title, string key)
+        {
+            var now = EditorGUILayout.Foldout(open, title, true, EditorStyles.foldoutHeader);
+            if (now != open) EditorPrefs.SetBool(key, now);
+            return now;
+        }
+
         void OnGUI()
         {
-            var header = Tex("header");
-            if (header != null)
+            using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
-                var r = GUILayoutUtility.GetRect(position.width, Mathf.Min(96f, position.width * 96f / 720f));
-                GUI.DrawTexture(r, header, ScaleMode.ScaleAndCrop);
+                var label = string.IsNullOrEmpty(folder) ? "Choose output folder…" : Path.GetFileName(folder);
+                if (GUILayout.Button(new GUIContent(label, string.IsNullOrEmpty(folder)
+                        ? "Pick the folder written by python -m gamewright" : folder), EditorStyles.toolbarButton)) BrowseFolder();
+                if (GUILayout.Button(new GUIContent("Reload", "Read the files again"), EditorStyles.toolbarButton)) Load();
+                GUILayout.FlexibleSpace();
+                if (GUILayout.Button(new GUIContent("?", "How GameWright works"), EditorStyles.toolbarButton))
+                    EditorUtility.DisplayDialog("GameWright",
+                        "Run the GameWright CLI on your GDD:\n  python -m gamewright GDD.md --out <folder> --project <this project>\n\n" +
+                        "Then pick that folder here, review the lint and suggested systems, open each 2D plan, approve it, " +
+                        "and build the blockout.", "OK");
             }
-            else EditorGUILayout.LabelField("GameWright", EditorStyles.boldLabel);
-            EditorGUILayout.Space(4);
-            EditorGUILayout.HelpBox("1 Read GDD → 2 Systems → 3 2D plan (approve) → 4 Blockout → 5 Dress → 6 Wire → 7 Validate.\n" +
-                                    "Run the GameWright CLI on your GDD, then pick its output folder here.", MessageType.Info);
+
+            // Quiet stage line instead of a banner: done stages dim, current stage bold.
+            var stage = CurrentStage();
             using (new EditorGUILayout.HorizontalScope())
             {
-                EditorGUILayout.LabelField(new GUIContent("Output folder", "Folder written by python -m gamewright"), GUILayout.Width(90));
-                EditorGUILayout.SelectableLabel(string.IsNullOrEmpty(folder) ? "(none)" : folder, GUILayout.Height(18));
-                if (GUILayout.Button(Btn("Browse", "gdd", "Pick the GameWright output folder"), GUILayout.Width(70)))
+                for (int i = 0; i < Stages.Length; i++)
                 {
-                    var f = EditorUtility.OpenFolderPanel("GameWright output", folder, "");
-                    if (!string.IsNullOrEmpty(f)) { folder = f; EditorPrefs.SetString("GameWright.OutputFolder", f); Load(); }
+                    var style = new GUIStyle(i == stage ? EditorStyles.miniBoldLabel : EditorStyles.miniLabel);
+                    if (i > stage) style.normal.textColor = new Color(style.normal.textColor.r, style.normal.textColor.g, style.normal.textColor.b, 0.45f);
+                    GUILayout.Label((i < stage ? "✓ " : "") + Stages[i], style);
+                    if (i < Stages.Length - 1) GUILayout.Label("›", EditorStyles.miniLabel);
                 }
-                if (GUILayout.Button(Btn("Reload", "revert", "Read the files again"), GUILayout.Width(60))) Load();
+                GUILayout.FlexibleSpace();
             }
+
+            if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder))
+            {
+                EditorGUILayout.Space(8);
+                EditorGUILayout.LabelField("Run the GameWright CLI on your GDD, then choose its output folder.", EditorStyles.wordWrappedMiniLabel);
+                if (GUILayout.Button("Choose output folder…", GUILayout.Width(170))) BrowseFolder();
+                return;
+            }
+
             scroll = EditorGUILayout.BeginScrollView(scroll);
-            if (lintMd != null) { EditorGUILayout.LabelField(new GUIContent(" GDD lint", Tex("lint")), EditorStyles.boldLabel); EditorGUILayout.TextArea(lintMd, GUILayout.MinHeight(60)); }
-            if (systemsMd != null) { EditorGUILayout.LabelField(new GUIContent(" Systems (installed and suggested)", Tex("systems")), EditorStyles.boldLabel); EditorGUILayout.TextArea(systemsMd, GUILayout.MinHeight(80)); }
-            EditorGUILayout.LabelField(new GUIContent(" 2D plans", Tex("plan")), EditorStyles.boldLabel);
-            foreach (var p in plans)
+            if (lintMd != null && (showLint = Section(showLint, "GDD lint", "GameWright.ShowLint")))
+                EditorGUILayout.TextArea(lintMd, EditorStyles.wordWrappedLabel);
+            if (systemsMd != null && (showSystems = Section(showSystems, "Systems: installed and suggested", "GameWright.ShowSystems")))
+                EditorGUILayout.TextArea(systemsMd, EditorStyles.wordWrappedLabel);
+
+            if (showPlans = Section(showPlans, "2D plans (" + plans.Length + ")", "GameWright.ShowPlans"))
             {
-                using (new EditorGUILayout.HorizontalScope())
+                if (plans.Length == 0) EditorGUILayout.LabelField("No plans in this folder yet.", EditorStyles.miniLabel);
+                foreach (var p in plans)
                 {
-                    var approved = File.ReadAllText(p).Contains("\"approved\": true");
-                    EditorGUILayout.LabelField(Path.GetFileName(p), approved ? "approved" : "draft");
-                    if (GUILayout.Button(Btn("Open", "plan", "Open the top-down plan in your browser"), GUILayout.Width(96), GUILayout.Height(22)))
-                        Application.OpenURL("file:///" + p.Replace(".plan.json", ".plan.svg").Replace("\\", "/"));
-                    GUI.enabled = !approved;
-                    if (GUILayout.Button(Btn("Approve", "approve", "Mark this 2D plan approved so blockout may use it"), GUILayout.Width(96), GUILayout.Height(22)))
+                    var approved = IsApproved(p);
+                    using (new EditorGUILayout.HorizontalScope())
                     {
-                        File.WriteAllText(p, File.ReadAllText(p).Replace("\"approved\": false", "\"approved\": true"));
-                        Load();
+                        EditorGUILayout.LabelField(new GUIContent(Path.GetFileName(p).Replace(".plan.json", ""), p), GUILayout.MinWidth(100));
+                        GUILayout.Label(approved ? "Approved" : "Draft", EditorStyles.miniLabel, GUILayout.Width(56));
+                        if (GUILayout.Button(new GUIContent("Open", "Open the top-down plan in your browser"), EditorStyles.miniButtonLeft, GUILayout.Width(48)))
+                            Application.OpenURL("file:///" + p.Replace(".plan.json", ".plan.svg").Replace("\\", "/"));
+                        using (new EditorGUI.DisabledScope(approved))
+                        {
+                            if (GUILayout.Button(new GUIContent("Approve", "Mark this 2D plan approved so blockout may use it"),
+                                    EditorStyles.miniButtonMid, GUILayout.Width(60)))
+                            {
+                                File.WriteAllText(p, File.ReadAllText(p).Replace("\"approved\": false", "\"approved\": true"));
+                                Load();
+                            }
+                        }
+                        using (new EditorGUI.DisabledScope(!approved))
+                        {
+                            if (GUILayout.Button(new GUIContent("Blockout", "Build grey-box rooms, corridors and stairs from the approved plan"),
+                                    EditorStyles.miniButtonRight, GUILayout.Width(64)))
+                                BlockoutBuilder.Build(p);
+                        }
                     }
-                    GUI.enabled = approved;
-                    if (GUILayout.Button(Btn("Blockout", "blockout", "Build grey-box rooms, corridors and stairs from the approved plan"), GUILayout.Width(96), GUILayout.Height(22)))
-                        BlockoutBuilder.Build(p);
-                    GUI.enabled = true;
                 }
             }
-            using (new EditorGUI.DisabledScope(true))
-            {
-                EditorGUILayout.Space();
-                GUILayout.Button(Btn("Dress with project assets (next)", "dress", "Replace blockout with tagged assets"));
-                GUILayout.Button(Btn("Wire missions, triggers, music, UI (next)", "wire", "Mission state machine, trigger volumes, music zones, menus"));
-                GUILayout.Button(Btn("Validate + playtest bot (next)", "validate", "Navmesh agent walks the critical path and records video"));
-            }
+            EditorGUILayout.Space(6);
+            EditorGUILayout.LabelField("Dress, Wire and Validate are coming in the next stages.", EditorStyles.centeredGreyMiniLabel);
             EditorGUILayout.EndScrollView();
         }
     }
