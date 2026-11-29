@@ -23,7 +23,8 @@ namespace Enki.GameWright.Editor
         [Serializable] class Part { public string group, name, kind, room, to, side; public float[] center, size; }
         [Serializable] class NavAgent { public float radius = 0.42f, height = 1.92f, max_step = 0.45f, max_slope = 45f; }
         [Serializable] class NavRoom { public string id, name; public float[] point; }
-        [Serializable] class Nav { public NavAgent agent; public string start; public NavRoom[] rooms; }
+        [Serializable] class NavLink { public string name, kind, room, to; public float[] start, end; public float width; }
+        [Serializable] class Nav { public NavAgent agent; public string start; public NavRoom[] rooms; public NavLink[] links; }
         [Serializable] class Blockout { public string level, signature; public Part[] parts, doors; public float[] player_start; public string[] warnings; public Nav nav; }
 
         /// <summary>Makes one box of the given size (centred pivot). Replaced by the ProBuilder factory when ProBuilder is installed.</summary>
@@ -36,6 +37,12 @@ namespace Enki.GameWright.Editor
         /// <summary>Bakes a NavMesh over the blockout and returns null, or a reason it could not. Set by the AI Navigation
         /// assembly (Navigation/NavMeshBake.cs) when com.unity.ai.navigation is installed.</summary>
         public static Func<NavBakeRequest, string> NavMeshBaker;
+
+        /// <summary>A two-way NavMesh link (Unity space): through a door opening or up a stair flight.</summary>
+        public struct NavLinkSpec { public string name, kind; public Vector3 start, end; public float width; }
+
+        /// <summary>Adds NavMesh links under the blockout root and returns how many; set by the AI Navigation assembly.</summary>
+        public static Func<GameObject, NavLinkSpec[], int> NavMeshLinker;
 
         public static void Build(string planPath)
         {
@@ -124,18 +131,31 @@ namespace Enki.GameWright.Editor
             var a = nav.agent ?? new NavAgent();
             var error = NavMeshBaker(new NavBakeRequest { root = root, level = level, radius = a.radius, height = a.height, maxStep = a.max_step, maxSlope = a.max_slope });
             if (error != null) { Debug.LogWarning("[GameWright] NavMesh: " + error); return; }
-            CheckReachability(nav);
+            // first on foot only, so a doorway or stair too tight for the agent shows up instead of being hidden by a link
+            var onFoot = CheckReachability(nav, false);
+            var links = (nav.links ?? new NavLink[0]).Select(l => new NavLinkSpec
+                { name = l.name, kind = l.kind, start = ToUnity(l.start), end = ToUnity(l.end), width = l.width }).ToArray();
+            int made = NavMeshLinker != null && links.Length > 0 ? NavMeshLinker(root, links) : 0;
+            if (made == 0) { CheckReachability(nav, true); return; }
+            var linked = CheckReachability(nav, true);
+            Debug.Log(string.Format("[GameWright] NavMesh links: {0} ({1} doors, {2} stairs). Rooms reachable on foot: {3}; with links: {4} of {5}.",
+                made, links.Count(l => l.kind == "door"), links.Count(l => l.kind == "stairs"), onFoot, linked, nav.rooms.Length));
+            if (linked > onFoot)
+                Debug.LogWarning(string.Format("[GameWright] NavMesh: {0} room(s) are only reachable through links, so a doorway, corridor or stair is " +
+                    "too tight for the agent to walk (agent radius vs {1:0.0} m doors). Widen it in the plan or bake with a smaller agent.",
+                    linked - onFoot, links.Where(l => l.kind == "door").Select(l => l.width).DefaultIfEmpty(1.2f).Min()));
         }
 
-        /// <summary>Walks the baked NavMesh from the start room to every room's floor centre; reports rooms the player cannot reach.</summary>
-        static void CheckReachability(Nav nav)
+        /// <summary>Paths from the start room to every room's check point. With report, logs each unreachable room and a summary.
+        /// Returns how many rooms are reachable.</summary>
+        static int CheckReachability(Nav nav, bool report)
         {
             var startRoom = nav.rooms.FirstOrDefault(r => r.id == nav.start) ?? nav.rooms.FirstOrDefault();
-            if (startRoom == null) return;
+            if (startRoom == null) return 0;
             if (!UnityEngine.AI.NavMesh.SamplePosition(ToUnity(startRoom.point), out var from, 1.5f, UnityEngine.AI.NavMesh.AllAreas))
             {
-                Debug.LogWarning("[GameWright] NavMesh: no NavMesh at the centre of the start room " + startRoom.name + "; check the bake.");
-                return;
+                if (report) Debug.LogWarning("[GameWright] NavMesh: no NavMesh at the start room " + startRoom.name + "; check the bake.");
+                return 0;
             }
             var path = new UnityEngine.AI.NavMeshPath();
             int reachable = 0;
@@ -148,9 +168,10 @@ namespace Enki.GameWright.Editor
                          path.status != UnityEngine.AI.NavMeshPathStatus.PathComplete)
                     why = "no complete path from " + startRoom.name + " (a doorway, corridor or stair may be too tight for the agent)";
                 if (why == null) reachable++;
-                else Debug.LogWarning("[GameWright] NavMesh: " + r.name + " is not reachable: " + why + ".");
+                else if (report) Debug.LogWarning("[GameWright] NavMesh: " + r.name + " is not reachable: " + why + ".");
             }
-            Debug.Log(string.Format("[GameWright] NavMesh: {0} of {1} rooms reachable from {2}.", reachable, nav.rooms.Length, startRoom.name));
+            if (report) Debug.Log(string.Format("[GameWright] NavMesh: {0} of {1} rooms reachable from {2}.", reachable, nav.rooms.Length, startRoom.name));
+            return reachable;
         }
 
         /// <summary>Same text as gamewright/blockout.py signature(): rooms then door/corridor widths, 3 decimals, invariant culture.</summary>

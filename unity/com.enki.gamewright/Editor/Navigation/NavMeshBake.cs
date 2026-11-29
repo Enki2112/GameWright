@@ -15,7 +15,36 @@ namespace Enki.GameWright.Editor.NavigationSupport
     [InitializeOnLoad]
     static class NavMeshBake
     {
-        static NavMeshBake() => BlockoutBuilder.NavMeshBaker = Bake;
+        static NavMeshBake()
+        {
+            BlockoutBuilder.NavMeshBaker = Bake;
+            BlockoutBuilder.NavMeshLinker = Link;
+        }
+
+        /// <summary>One two-way NavMeshLink per door opening and stair flight, for the agent type the surface was baked with.</summary>
+        static int Link(GameObject root, BlockoutBuilder.NavLinkSpec[] links)
+        {
+            var surface = root.GetComponent<NavMeshSurface>();
+            int agent = surface != null ? surface.agentTypeID : NavMesh.GetSettingsByIndex(0).agentTypeID;
+            var parent = new GameObject("NavMesh Links").transform;
+            Undo.RegisterCreatedObjectUndo(parent.gameObject, "GameWright NavMesh links");
+            parent.SetParent(root.transform, false);
+            foreach (var l in links)
+            {
+                var go = new GameObject("NavLink_" + l.name);
+                go.transform.SetParent(parent, false);
+                var mid = (l.start + l.end) / 2;
+                go.transform.position = mid;
+                var link = go.AddComponent<NavMeshLink>();
+                link.agentTypeID = agent;
+                link.startPoint = go.transform.InverseTransformPoint(l.start);
+                link.endPoint = go.transform.InverseTransformPoint(l.end);
+                link.width = l.width;
+                link.bidirectional = true;
+                link.UpdateLink();
+            }
+            return links.Length;
+        }
 
         static string Bake(BlockoutBuilder.NavBakeRequest req)
         {

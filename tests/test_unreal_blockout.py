@@ -99,8 +99,19 @@ class _Actor:
     def set_actor_scale3d(self, v):
         self.scale = v.v
 
+    def set_editor_property(self, k, v):
+        setattr(self, "prop_" + k, v)
+
     def get_component_by_class(self, cls):
         return types.SimpleNamespace(set_box_extent=lambda v: setattr(self, "extent", v.v))
+
+
+class _Link:
+    def __init__(self):
+        self.props = {}
+
+    def set_editor_property(self, k, v):
+        self.props[k] = v.v if isinstance(v, _Vec) else v
 
 
 class _Recast:
@@ -170,6 +181,7 @@ def _fake_unreal(answer="YES"):
                                                      set_material_instance_vector_parameter_value=lambda *a: True),
         MaterialInstanceConstant=object, MaterialInstanceConstantFactoryNew=lambda: None,
         NavMeshBoundsVolume="NavMeshBoundsVolume", RecastNavMesh=_Recast, UnrealEditorSubsystem=object,
+        NavLinkProxy="NavLinkProxy", NavigationLink=_Link, NavLinkDirection=types.SimpleNamespace(BOTH_WAYS="both"),
         SystemLibrary=types.SimpleNamespace(execute_console_command=lambda w, c: log["console"].append(c)),
         NavigationSystemV1=types.SimpleNamespace(find_path_to_location_synchronously=lambda w, a, b: log["paths"].append(b.v) or _Path(b.v)),
         Paths=types.SimpleNamespace(project_dir=lambda: "", convert_relative_path_to_full=lambda p: log.get("project", p)),
@@ -184,7 +196,7 @@ def test_build_spawns_everything_in_one_transaction_and_replaces_on_rebuild(tmp_
     ue.unreal, world, log = _fake_unreal()
     assert ue.build(plan_path) == 7
     plan, data, _ = ue.load_job(plan_path)
-    assert len(world) == len(data["parts"]) + len(data["doors"]) + 2 and log["transactions"] == 1   # + PlayerStart + NavMeshBounds
+    assert len(world) == len(data["parts"]) + len(data["doors"]) + 2 + len(data["nav"]["links"]) and log["transactions"] == 1   # + start, bounds, links
     walls = [a for a in world if a.label.endswith("Wall_N_1")]
     assert walls and walls[0].material == "mi:MI_Blockout_Wall" and walls[0].scale
     assert sum(1 for a in world if a.kind == "TriggerBox" and a.extent) == len(data["doors"])
@@ -240,3 +252,21 @@ def test_check_navigation_reports_unreachable_rooms(tmp_path):
         _Path.unreachable = set()
     assert lines == ["research_station: 6 of 7 rooms reachable from Airlock (not: Roof Access)"]
     assert len(log["paths"]) == 7 and any("Roof Access" in m for m in log["dialogs"])
+
+
+def test_build_adds_a_two_way_link_proxy_per_door_and_stair(tmp_path):
+    ue = _module()
+    plan_path = str(_project(tmp_path))
+    ue.unreal, world, log = _fake_unreal()
+    ue.build(plan_path)
+    plan, data, _ = ue.load_job(plan_path)
+    proxies = [a for a in world if getattr(a, "kind", None) == "NavLinkProxy"]
+    assert proxies and len(proxies) == len(data["nav"]["links"])
+    for a, l in zip(proxies, data["nav"]["links"]):
+        (link,) = a.prop_point_links
+        assert link.props["direction"] == "both"
+        start = tuple(m + d for m, d in zip(a.loc, link.props["left"]))
+        end = tuple(m + d for m, d in zip(a.loc, link.props["right"]))
+        assert all(abs(p - q * 100) < 1e-6 for p, q in zip(start, l["start"]))
+        assert all(abs(p - q * 100) < 1e-6 for p, q in zip(end, l["end"]))
+        assert a.folder.endswith("/NavMesh Links") and a.label == "NavLink_" + l["name"]

@@ -101,6 +101,17 @@ def nav_volume(data):
     return centre, scale
 
 
+def nav_links(data):
+    """[{label, location (cm), left, right (cm, relative to location)}] for one NavLinkProxy per door and stair link."""
+    out = []
+    for l in data.get("nav", {}).get("links", []):
+        a, b = _ue(l["start"]), _ue(l["end"])
+        mid = tuple((p + q) / 2 for p, q in zip(a, b))
+        out.append({"label": "NavLink_" + l["name"], "kind": l["kind"], "location": mid,
+                    "left": tuple(p - m for p, m in zip(a, mid)), "right": tuple(q - m for q, m in zip(b, mid))})
+    return out
+
+
 def nav_targets(plan, data):
     """(start room name, start point) and [(room name, point)] in cm, 50 cm above each room's floor centre."""
     nav = data["nav"]
@@ -148,6 +159,22 @@ def _bake(plan, data, root):
     vol.set_actor_scale3d(unreal.Vector(*scale))
     vol.set_actor_label("NavMeshBounds")
     vol.set_folder_path(root)
+    made = 0
+    for spec in nav_links(data):
+        proxy = _spawn_class(unreal.NavLinkProxy, spec["location"])
+        proxy.set_actor_label(spec["label"])
+        proxy.set_folder_path(root + "/NavMesh Links")
+        try:
+            link = unreal.NavigationLink()
+            link.set_editor_property("left", unreal.Vector(*spec["left"]))
+            link.set_editor_property("right", unreal.Vector(*spec["right"]))
+            link.set_editor_property("direction", unreal.NavLinkDirection.BOTH_WAYS)
+            proxy.set_editor_property("point_links", [link])
+            made += 1
+        except Exception as e:
+            unreal.log_warning("[GameWright] NavMesh link {} kept its default points ({}); set them by hand.".format(spec["label"], e))
+    if made:
+        unreal.log("[GameWright] NavMesh links: {} NavLinkProxy actors for doors and stairs.".format(made))
     agent = data["nav"]["agent"]
     if not _configure_recast(agent):
         unreal.log("[GameWright] NavMesh: the RecastNavMesh actor appears after the first build; run Blockout again "

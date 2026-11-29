@@ -261,3 +261,42 @@ def test_switchback_leaves_the_door_and_a_walkway_clear():
         assert not any(_inside((ix, iy, 0.5), b) for b in stair), d["name"]
     point = next(r for r in data["nav"]["rooms"] if r["id"] == "stairwell")["point"]
     assert not any(_inside((point[0], point[1], 0.5), b) for b in stair)      # NavMesh check point is on clear floor
+
+
+# ---------------------------------------------------------------- NavMesh links
+
+def _on_floor(pt, parts):
+    x, y, z = pt
+    return any(p["kind"] in ("floor",) and abs(p["center"][2] + p["size"][2] / 2 - z) < 1e-6 and
+               abs(x - p["center"][0]) <= p["size"][0] / 2 and abs(y - p["center"][1]) <= p["size"][1] / 2 for p in parts)
+
+
+def test_every_door_gets_a_link_through_its_opening():
+    plan, data = _stair_data()
+    links = [l for l in data["nav"]["links"] if l["kind"] == "door"]
+    assert len(links) == len(data["doors"])
+    solids = [_box(p) for p in data["parts"] if p["kind"] in ("wall", "lintel", "stair")]
+    for l, d in zip(links, data["doors"]):
+        assert l["room"] == d["room"] and l["to"] == d["to"] and abs(l["width"] - 1.2) < 1e-6
+        axis = 1 if d["side"] in "NS" else 0
+        wall = d["center"][axis]
+        assert (l["start"][axis] - wall) * (l["end"][axis] - wall) < 0          # opposite sides of the wall
+        for pt in (l["start"], l["end"]):
+            assert _on_floor(pt, data["parts"]), (l["name"], pt)
+            assert not any(_inside((pt[0], pt[1], pt[2] + 0.5), b) for b in solids), (l["name"], pt)
+
+
+@pytest.mark.parametrize("md", [TEMPLATE, SHORT], ids=["straight", "switchback"])
+def test_stair_link_runs_from_the_lower_floor_to_solid_upper_floor(md):
+    plan, data = _stair_data(md)
+    links = [l for l in data["nav"]["links"] if l["kind"] == "stairs"]
+    assert len(links) == 1
+    l = links[0]
+    assert (l["room"], l["to"]) == ("stairwell", "roof_access")
+    assert l["start"][2] == 0 and abs(l["end"][2] - blockout.FLOOR_HEIGHT) < 1e-6
+    assert _on_floor(l["start"], data["parts"]) and _on_floor(l["end"], data["parts"])
+    roof = plan.room("roof_access")
+    assert roof.x <= l["end"][0] <= roof.x + roof.w and roof.y <= l["end"][1] <= roof.y + roof.d
+    solids = [_box(p) for p in data["parts"] if p["kind"] in ("wall", "lintel", "stair", "floor")]
+    for pt in (l["start"], l["end"]):
+        assert not any(_inside((pt[0], pt[1], pt[2] + 0.5), b) for b in solids), pt

@@ -193,7 +193,7 @@ def build(plan: Plan) -> dict:
     door_h = float(m.get("door_h", DOOR_H))
     corridor_h = float(m.get("corridor_h", CORRIDOR_H))
     parts, doors = [], []
-    stair_parts, holes, caps, warnings, footprints = _stairs(plan, door_w)
+    stair_parts, holes, caps, warnings, footprints, stair_links = _stairs(plan, door_w)
     for r in plan.rooms:
         p, d = _room_parts(plan, r, door_w, door_h, holes.get(r.id, ()), caps.get(r.id))
         parts += p
@@ -210,9 +210,27 @@ def build(plan: Plan) -> dict:
         "doors": doors,
         "stairs": [list(s) for s in plan.stairs],
         "warnings": warnings,
-        "nav": _nav(plan, parts, footprints),
+        "nav": dict(_nav(plan, parts, footprints), links=_door_links(doors) + stair_links),
         "player_start": [starts[0].cx, starts[0].cy, starts[0].floor * FLOOR_HEIGHT] if starts else None,
     }
+
+
+LINK_CLEAR = 0.6       # NavMesh links start/end this far from a door's wall line or a flight's edge
+INWARD = {"N": (0.0, 1.0), "S": (0.0, -1.0), "W": (1.0, 0.0), "E": (-1.0, 0.0)}   # into the room from each wall
+
+
+def _door_links(doors: List[dict]) -> List[dict]:
+    """One two-way link through each door opening, from inside the room to the corridor side, at floor level."""
+    out = []
+    for d in doors:
+        (x, y, zc), (sx, sy, sz) = d["center"], d["size"]
+        nx, ny = INWARD[d["side"]]
+        z = round(zc - sz / 2, 4)
+        out.append({"name": "Door_%s_%s" % (d["room"], d["to"]), "kind": "door", "room": d["room"], "to": d["to"],
+                    "start": [round(x + nx * LINK_CLEAR, 4), round(y + ny * LINK_CLEAR, 4), z],
+                    "end": [round(x - nx * LINK_CLEAR, 4), round(y - ny * LINK_CLEAR, 4), z],
+                    "width": round(sx if d["side"] in "NS" else sy, 4)})
+    return out
 
 
 MAX_SLOPE = 45.0       # NavMesh agent max slope (degrees); the stairs here are about 33 degrees
@@ -278,7 +296,7 @@ def _stairs(plan: Plan, door_w: float):
     doors beside it, with entry space left in front of flight A. Rooms too small for either are reported, with the
     size they would need. Returns (parts, holes to cut in upper floors, wall caps for lower rooms, warnings,
     stair footprints per lower room)."""
-    parts, holes, caps, warnings, footprints = [], {}, {}, [], {}
+    parts, holes, caps, warnings, footprints, links = [], {}, {}, [], {}, []
     used: Dict[str, List[int]] = {}
     for pair in plan.stairs:
         ra, rb = plan.room(pair[0]), plan.room(pair[1])
@@ -310,8 +328,15 @@ def _stairs(plan: Plan, door_w: float):
             cv = sorted(((c0 + WALL / 2 + v0, c0 + WALL / 2 + v1) if side == 0 else (c1 - WALL / 2 - v1, c1 - WALL / 2 - v0)))
             return (au[0], cv[0], au[1], cv[1]) if along_x else (cv[0], au[0], cv[1], au[1])
 
+        def pt(u, v, z):
+            """Local (u, v) -> plan point at height z."""
+            a = a0 + WALL / 2 + u if from_low_end else a1 - WALL / 2 - u
+            c = c0 + WALL / 2 + v if side == 0 else c1 - WALL / 2 - v
+            return [round(a, 4), round(c, 4), round(z, 4)] if along_x else [round(c, 4), round(a, 4), round(z, 4)]
+
         z0 = lo.floor * FLOOR_HEIGHT
         name = "Stairs_to_" + up.id
+        link = None
 
         def block(label, r, top):
             x0, y0, x1, y1 = r
@@ -326,6 +351,8 @@ def _stairs(plan: Plan, door_w: float):
             for i in range(n):
                 block("%s_%02d" % (name, i + 1), rect(i * TREAD, (i + 1) * TREAD, 0, straight_w), (i + 1) * riser)
             cut = [rect(0, run, 0, straight_w)]
+            beside = straight_w + LINK_CLEAR                                    # on the walkway next to the flight
+            link = (pt(TREAD / 2, beside, z0), pt(run - TREAD / 2, beside, z0 + rise), straight_w)
         elif turn_w >= 0.8 - EPS and n1 * TREAD + turn_w <= length + EPS:
             w = turn_w
             entry = length - (n1 * TREAD + w)                                  # free floor in front of flight A
@@ -336,6 +363,8 @@ def _stairs(plan: Plan, door_w: float):
             for j in range(n2):                                                # flight B, back towards the doors
                 block("%s_%02d" % (name, n1 + j + 1), rect(turn - (j + 1) * TREAD, turn - j * TREAD, w, 2 * w), (n1 + j + 1) * riser)
             cut = [rect(entry, turn, 0, w), rect(turn, turn + w, 0, 2 * w), rect(turn - n2 * TREAD, turn, w, 2 * w)]
+            top_end = turn - n2 * TREAD                                         # where flight B arrives
+            link = (pt(max(entry - LINK_CLEAR, entry / 2), w / 2, z0), pt(max(top_end - LINK_CLEAR, top_end / 2), 1.5 * w, z0 + rise), w)
             if taken:
                 warnings.append("Stairs {} -> {}: {} needs a switchback here and already has a flight; they overlap".format(lo.name, up.name, lo.name))
         else:
@@ -348,6 +377,11 @@ def _stairs(plan: Plan, door_w: float):
             for i in range(n):                                                 # still build the straight flight so the gap is visible
                 block("%s_%02d" % (name, i + 1), rect(i * TREAD, (i + 1) * TREAD, 0, straight_w), (i + 1) * riser)
             cut = [rect(0, run, 0, straight_w)]
+            beside = straight_w + LINK_CLEAR
+            link = (pt(TREAD / 2, beside, z0), pt(run - TREAD / 2, beside, z0 + rise), straight_w)
+        if link is not None:
+            links.append({"name": "Stairs_%s_%s" % (lo.id, up.id), "kind": "stairs", "room": lo.id, "to": up.id,
+                          "start": link[0], "end": link[1], "width": round(link[2], 4)})
         if len(taken) >= 2:
             warnings.append("Stairs {} -> {}: {} already has two flights; this one overlaps".format(lo.name, up.name, lo.name))
         taken.append(side)
@@ -358,4 +392,4 @@ def _stairs(plan: Plan, door_w: float):
         else:
             warnings.append("Stairs {} -> {}: {} is not above {}, so the top of the flight leads nowhere; "
                             "move it over the stairs in the plan".format(lo.name, up.name, up.name, lo.name))
-    return parts, holes, caps, warnings, footprints
+    return parts, holes, caps, warnings, footprints, links
