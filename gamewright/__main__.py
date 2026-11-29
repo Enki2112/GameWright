@@ -53,8 +53,8 @@ def main(argv=None):
         if not spec.systems.controller:
             spec.systems.controller = pick("controller", pref.get("controller", ""))
         if not spec.systems.ai:
-            a = pick("ai", pref.get("ai", ""))
-            spec.systems.ai = [a] if a else []
+            ai_pick = pick("ai", pref.get("ai", ""))
+            spec.systems.ai = [ai_pick] if ai_pick else []
         out = ["# Systems ({})".format(engine), "", "Installed: " + (", ".join(s["name"] for s in installed) or "none found"), ""]
         for kind in ("controller", "ai", "framework"):
             out.append("## " + kind.title())
