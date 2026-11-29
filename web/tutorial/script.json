@@ -1,0 +1,13 @@
+[
+  {"id": "s01_intro", "text": "This is the GameWright plan editor. It turns a game design document into a 2D level plan that you can review and approve before anything gets built in Unity or Unreal."},
+  {"id": "s02_gdd", "text": "On the left is the design document, written in Markdown. Each level is a heading, and each room is one bullet: its size in metres, tags like start or exit, and the rooms it connects to. The page reads it as you type."},
+  {"id": "s03_lint_bad", "text": "Let's add an Observation Deck with no size and no connections. GDD lint flags both straight away. GameWright never invents missing design facts. It asks you for them."},
+  {"id": "s04_lint_fix", "text": "Give the room a size and connect it to the Server Hall, and it appears on the plan."},
+  {"id": "s05_plan", "text": "The middle is the top-down plan, on a one metre grid. The start room is outlined in green, and the goal in red. The dashed line is the critical path through the mission objectives, numbered in orange. The roof is on floor one, reached by the stairwell."},
+  {"id": "s06_drag", "text": "You can move any room by dragging it. Push the Generator Room into the Server Hall, and the review panel reports an overlap error immediately. Drag it clear, and the error is gone. The small amber dot marks a room you've moved by hand."},
+  {"id": "s07_inspect", "text": "Click a room to inspect it: its size, ceiling height, links, and exact position, which you can also type in."},
+  {"id": "s08_metrics", "text": "Below the plan, the side elevation shows ceiling heights against the player capsule. Gameplay metrics are editable. Raise the minimum ceiling to three and a half metres, and every lower room becomes an error. Reset, and the plan is clean again."},
+  {"id": "s09_approve", "text": "When the checks look right, approve the plan. Any later edit sends it back to draft, so what you approve is exactly what gets built."},
+  {"id": "s10_export", "text": "Copy the plan JSON, and save it as research station dot plan dot json in your GameWright output folder. Then, in Unity's GameWright window, or Tools, GameWright in Unreal, run Blockout from the approved plan."},
+  {"id": "s11_outro", "text": "That's the loop: write the design document, fix what lint flags, shape the plan, approve it, then build."}
+]

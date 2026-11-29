@@ -664,7 +664,8 @@ map.addEventListener("pointermove", e => {
 });
 const endDrag = e => {
   if (!drag || (e && e.pointerId !== drag.pid)) return;
-  const was = drag.moved; drag = null; frozen = null; map.classList.remove("dragging");
+  const was = drag.moved, id = drag.id; drag = null; frozen = null; map.classList.remove("dragging");
+  S.focusRoom = id;  // the re-render replaces the room element; keep keyboard focus on it so arrow keys nudge right away
   if (was) { edited(); commit(); } else renderMap();
 };
 map.addEventListener("pointerup", endDrag);

@@ -4,3 +4,4 @@ out/
 .pytest_cache/
 dist/*.gitbundle
 dist/*.zip
+dist/tutorial/
