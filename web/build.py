@@ -35,5 +35,33 @@ def build():
     return out
 
 
+def viewer_samples():
+    """Blockout data for the preview's sample levels, made by the real Python blockout (so it never drifts)."""
+    import sys
+    sys.path.insert(0, ROOT)
+    from gamewright import blockout, gdd_reader, layout2d, templates
+    gdd = read(ROOT, "docs", "GDD_TEMPLATE.md")
+    levels = [
+        ("Research Station (sample GDD, 4 x 5 m stairwell)", gdd.replace("Stairwell (4 x 6 m", "Stairwell (4 x 5 m")),
+        ("Boss Arena (arena template, seed 3)", "## Levels\n" + templates.generate("arena", 7, 3, "Boss Arena")),
+        ("Signal Tower (tower template, 3 floors)", "## Levels\n" + templates.generate("tower", 8, 4, "Signal Tower", 3)),
+    ]
+    out = {}
+    for label, md in levels:
+        g = gdd_reader.read(md)
+        out[label] = blockout.build(layout2d.plan_level(g, g.levels[0]))
+    return out
+
+
+def build_viewer():
+    html = read(SRC, "viewer.html")
+    html = html.replace("/*@@SAMPLES@@*/{}", json.dumps(viewer_samples(), separators=(",", ":")).replace("</", "<\\/"))
+    out = os.path.join(ROOT, "web", "blockout_viewer.html")
+    with open(out, "w", encoding="utf-8", newline="\n") as f:
+        f.write(html)
+    return out
+
+
 if __name__ == "__main__":
     print(build())
+    print(build_viewer())

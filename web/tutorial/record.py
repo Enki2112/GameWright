@@ -73,10 +73,10 @@ OVERLAY = r"""
       const b = el.getBoundingClientRect();
       Object.assign(sp.style, { left: (b.left - pad) + 'px', top: (b.top - pad) + 'px', width: (b.width + 2 * pad) + 'px', height: (b.height + 2 * pad) + 'px', opacity: 1 });
     },
-    title(on) {
+    title(on, sub) {
       let t = document.getElementById('tw-title');
       if (on && !t) { t = document.createElement('div'); t.id = 'tw-title';
-        t.innerHTML = '<div>GameWright<small>Plan editor tutorial · from design document to approved level plan</small><i></i></div>'; document.body.appendChild(t); }
+        t.innerHTML = '<div>GameWright<small>' + (sub || 'Plan editor tutorial · from design document to approved level plan') + '</small><i></i></div>'; document.body.appendChild(t); }
       if (!on && t) { t.style.opacity = 0; setTimeout(() => t.remove(), 700); }
     },
   };
@@ -303,24 +303,26 @@ def scenes(d):
     return [s01_intro, s02_gdd, s03_lint_bad, s04_lint_fix, s05_plan, s06_drag, s07_inspect, s08_metrics, s09_approve, s10_export, s11_outro]
 
 
-def main():
+def produce(page_source, script, audio_dir, final_name, make_scenes, ready_js, title="", launch_args=(), timeline_name="timeline.json", every_nth=1):
+    """Record make_scenes(director) on page_source, one scene per narration clip, and mux the narration in.
+    Frames come from Chrome's screencast (each frame held until the next), so the video matches what the page did."""
     os.makedirs(OUT, exist_ok=True)
     clips = []
-    for s in SCRIPT:
-        f = os.path.join(AUDIO, s["id"] + ".mp3")
+    for s_ in script:
+        f = os.path.join(audio_dir, s_["id"] + ".mp3")
         if not os.path.isfile(f):
             sys.exit("missing narration clip: " + f)
-        clips.append((s, f, duration(f)))
+        clips.append((s_, f, duration(f)))
     tmp = tempfile.mkdtemp(prefix="work_", dir=OUT)  # beside the output (C: may be short on space)
-    page_html = os.path.join(tmp, "planner.html")
-    with open(os.path.join(ROOT, "web", "gamewright_planner.html"), encoding="utf-8") as f:
+    page_html = os.path.join(tmp, "page.html")
+    with open(page_source, encoding="utf-8") as f:
         body = f.read()
     with open(page_html, "w", encoding="utf-8") as f:
         f.write('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
                 '<style>[hidden]{display:none!important}body{margin:0}</style></head><body>' + body + "</body></html>")
     timeline = []
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel="chrome", headless=True)
+        browser = pw.chromium.launch(channel="chrome", headless=True, args=list(launch_args))
         global PAGE
         ctx = browser.new_context(viewport={"width": W, "height": H})
         page = PAGE = ctx.new_page()
@@ -339,24 +341,24 @@ def main():
             frames.append((ev["metadata"]["timestamp"], path))
             cdp.send("Page.screencastFrameAck", {"sessionId": ev["sessionId"]})
         cdp.on("Page.screencastFrame", on_frame)
-        page.add_init_script("document.addEventListener('DOMContentLoaded', () => {" + OVERLAY + "; tw.title(true); })")
+        page.add_init_script("document.addEventListener('DOMContentLoaded', () => {" + OVERLAY + "; tw.title(true, %s); })" % json.dumps(title))
         page.goto("file:///" + page_html.replace("\\", "/"))
-        cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 92, "maxWidth": W, "maxHeight": H, "everyNthFrame": 1})
+        cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 92, "maxWidth": W, "maxHeight": H, "everyNthFrame": every_nth})
         nap(0.3)
         t0 = time.monotonic() - (time.time() - frames[0][0]) if frames else time.monotonic()
-        page.wait_for_function("() => document.fonts && document.fonts.status === 'loaded' && document.querySelector('#map .room')")
+        page.wait_for_function(ready_js, timeout=60000)
         d = Director(page)
         d.glide(W * 0.55, H * 0.5, 0.1)
         nap(0.6)
-        for fn, (s, f, dur) in zip(scenes(d), clips):
+        for fn, (s_, f, dur) in zip(make_scenes(d), clips):
             start = time.monotonic() - t0
-            timeline.append({"id": s["id"], "start": round(start, 3), "dur": round(dur, 3)})
-            d.cap(s["text"])
+            timeline.append({"id": s_["id"], "start": round(start, 3), "dur": round(dur, 3)})
+            d.cap(s_["text"])
             fn()
             left = start + dur + 0.6 - (time.monotonic() - t0)
             if left > 0:
                 nap(left)
-            print("%-14s start %6.2f  narration %5.2f  scene %5.2f" % (s["id"], start, dur, time.monotonic() - t0 - start), flush=True)
+            print("%-14s start %6.2f  narration %5.2f  scene %5.2f" % (s_["id"], start, dur, time.monotonic() - t0 - start), flush=True)
         d.cap("")
         d.spot(None)
         nap(1.5)
@@ -377,8 +379,9 @@ def main():
                            "-vf", "fps=30,scale=1920:1080:flags=lanczos", "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-pix_fmt", "yuv420p", raw])
     print("encoded video from %d frames" % len(frames), flush=True)
     if d.failures:
+        shutil.rmtree(tmp, ignore_errors=True)
         sys.exit("scene checks failed: " + "; ".join(d.failures))
-    json.dump(timeline, open(os.path.join(OUT, "timeline.json"), "w"), indent=1)
+    json.dump(timeline, open(os.path.join(OUT, timeline_name), "w"), indent=1)
     # mux: each clip delayed to its scene start
     args = ["ffmpeg", "-y", "-loglevel", "error", "-i", raw]
     for _, f, _ in clips:
@@ -389,7 +392,7 @@ def main():
         parts.append("[%d:a]adelay=%d|%d,aresample=48000[a%d]" % (i + 1, ms, ms, i))
         labels.append("[a%d]" % i)
     fc = ";".join(parts) + ";" + "".join(labels) + "amix=inputs=%d:normalize=0:dropout_transition=0,loudnorm=I=-16:TP=-1.5[a]" % len(labels)
-    final = os.path.join(OUT, "GameWright_Planner_Tutorial.mp4")
+    final = os.path.join(OUT, final_name)
     args += ["-filter_complex", fc, "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
              "-movflags", "+faststart", final]
     try:
@@ -397,6 +400,12 @@ def main():
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print(final)
+    return final
+
+
+def main():
+    produce(os.path.join(ROOT, "web", "gamewright_planner.html"), SCRIPT, AUDIO, "GameWright_Planner_Tutorial.mp4", scenes,
+            "() => document.fonts && document.fonts.status === 'loaded' && document.querySelector('#map .room')")
 
 
 if __name__ == "__main__":

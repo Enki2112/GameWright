@@ -1,0 +1,13 @@
+[
+  {"id": "b01_intro", "text": "This is GameWright's blockout, shown in the blockout preview. The preview draws the same blockout file that Unity and Unreal build from, so what you see here is what the engines will make."},
+  {"id": "b02_gate", "text": "The GameWright CLI writes that file next to each approved plan. Both engines refuse to build from a plan that isn't approved, or from a file made for an older version of it."},
+  {"id": "b03_doors", "text": "Walls are split around every door opening, with a lintel above. Each opening also gets a trigger volume, ready for door logic later."},
+  {"id": "b04_corridors", "text": "Corridors get floors and walls. Where a corridor turns, the outer wall carries on past the corner and the inner wall stops short, so the corner is sealed, but you can walk round it."},
+  {"id": "b05_stairs", "text": "Stairs use risers no taller than eighteen centimetres. This stairwell is only five metres long, too short for a straight flight, so GameWright builds a switchback: half a flight, a landing, and back up beside it. The floor above is cut open over the stairs."},
+  {"id": "b06_navmesh", "text": "Navigation is baked for the player's capsule. NavMesh links run through every door and up every staircase. In Unity, GameWright checks that every room is reachable on foot first, then with the links, and warns if a doorway is too tight to walk."},
+  {"id": "b07_lighting", "text": "Lighting follows each room's mood, read from the plan. The lobby is in the tension music zone, so it's cool and dim. The server hall is a combat zone, so it's warm and bright. Every room gets one shadow casting light."},
+  {"id": "b08_vfx", "text": "Effects mark what matters: a glow where the player spawns, numbered markers at objectives, dust in tense rooms, embers in combat, and a beacon at the goal."},
+  {"id": "b09_arena", "text": "Switch to the arena template, and the boss room turns red, with embers, and fog at floor level."},
+  {"id": "b10_tower", "text": "The tower template stacks each floor over its stairwell, so the storeys line up and every flight lands on solid floor."},
+  {"id": "b11_outro", "text": "Geometry, stairs, navigation, lighting and effects, all from one approved plan. Build it in Unity or Unreal, then walk the level."}
+]
