@@ -180,7 +180,8 @@ def test_stairwell_walls_stop_at_the_upper_floor_and_its_door_is_clear():
 
 def test_a_stairwell_too_short_for_the_flight_is_reported():
     plan, data = _stair_data(TEMPLATE.replace("Stairwell (4 x 6 m", "Stairwell (4 x 4 m"))
-    assert any("does not fit" in w for w in data["warnings"])
+    w = [w for w in data["warnings"] if "too small" in w]
+    assert w and "3.5 x 4.2 m" in w[0] and "5.8 m long" in w[0]       # what a switchback would need
 
 
 def test_nav_data_for_engines():
@@ -203,3 +204,60 @@ def test_room_check_points_are_not_inside_anything_solid():
     for r in data["nav"]["rooms"]:
         x, y, z = r["point"]
         assert not any(_inside((x, y, z + 0.5), b) for b in solids), r["name"]
+
+
+# ---------------------------------------------------------------- switchback stairs with a half landing
+
+SHORT = TEMPLATE.replace("Stairwell (4 x 6 m", "Stairwell (4 x 5 m")
+
+
+def _flight(data):
+    steps = [p for p in data["parts"] if p["kind"] == "stair" and not p["name"].endswith("Landing")]
+    steps.sort(key=lambda p: int(p["name"].rsplit("_", 1)[1]))
+    landing = [p for p in data["parts"] if p["name"].endswith("_Landing")]
+    return steps, landing
+
+
+def test_short_stairwell_gets_a_switchback_with_a_half_landing():
+    plan, data = _stair_data(SHORT)
+    assert data["warnings"] == []
+    steps, landing = _flight(data)
+    assert len(steps) == 20 and len(landing) == 1
+    tops = [p["center"][2] + p["size"][2] / 2 for p in steps]
+    assert all(abs(b - a - 0.18) < 1e-9 for a, b in zip([0.0] + tops, tops))          # every step one riser up
+    assert abs(landing[0]["center"][2] + landing[0]["size"][2] / 2 - tops[9]) < 1e-9     # landing level with step 10
+    sw = plan.room("stairwell")
+    for p in steps + landing:
+        b = _box(p)
+        assert sw.x + 0.1 - 1e-6 <= b[0] and b[1] <= sw.x + sw.w - 0.1 + 1e-6
+        assert sw.y + 0.1 - 1e-6 <= b[2] and b[3] <= sw.y + sw.d - 0.1 + 1e-6
+
+
+def test_switchback_climb_has_headroom_and_lands_on_the_upper_floor():
+    plan, data = _stair_data(SHORT)
+    steps, landing = _flight(data)
+    solids = [_box(p) for p in data["parts"] if p["kind"] in ("floor", "wall", "lintel")]
+    for p in steps + landing:
+        x, y = p["center"][0], p["center"][1]
+        top = p["center"][2] + p["size"][2] / 2
+        for h in (0.3, 1.0, 1.9):
+            assert not any(_inside((x, y, top + h), b) for b in solids), (p["name"], h)
+    # one tread past the last step, in the direction flight B climbs, there is upper floor to step onto
+    last, prev = steps[-1], steps[-2]
+    dx, dy = last["center"][0] - prev["center"][0], last["center"][1] - prev["center"][1]
+    x, y = last["center"][0] + dx, last["center"][1] + dy
+    upper = [_box(p) for p in data["parts"] if p["group"] == "roof_access" and p["kind"] == "floor"]
+    assert any(b[0] <= x <= b[1] and b[2] <= y <= b[3] for b in upper)
+
+
+def test_switchback_leaves_the_door_and_a_walkway_clear():
+    plan, data = _stair_data(SHORT)
+    sw = plan.room("stairwell")
+    stair = [_box(p) for p in data["parts"] if p["kind"] == "stair"]
+    for d in (d for d in data["doors"] if d["room"] == "stairwell"):
+        x, y = d["center"][0], d["center"][1]
+        ix = x + (0.5 if abs(x - sw.x) < 1e-6 else -0.5 if abs(x - sw.x - sw.w) < 1e-6 else 0)
+        iy = y + (0.5 if abs(y - sw.y) < 1e-6 else -0.5 if abs(y - sw.y - sw.d) < 1e-6 else 0)
+        assert not any(_inside((ix, iy, 0.5), b) for b in stair), d["name"]
+    point = next(r for r in data["nav"]["rooms"] if r["id"] == "stairwell")["point"]
+    assert not any(_inside((point[0], point[1], 0.5), b) for b in stair)      # NavMesh check point is on clear floor

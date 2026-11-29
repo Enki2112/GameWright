@@ -6,8 +6,9 @@ Every part is an axis-aligned box in plan space (metres): x right, y down the pa
   so the corners close.
 - Corridors: a floor slab per polyline segment and a wall on each side. At a turn the outer wall runs
   on past the corner and the inner wall stops short, so corners are closed without blocking the path.
-- Stairs: one straight flight per stair link (18 cm risers max, 28 cm treads) inside the lower room against
-  the long wall with fewer doors, bottom step at the door end. The upper room (the planner places it over
+- Stairs: one flight per stair link (18 cm risers max, 28 cm treads) inside the lower room against the long wall
+  with fewer doors, bottom step at the door end. Rooms too short for a straight flight get a switchback: two
+  half-flights side by side joined by a half landing. The upper room (the planner places it over
   the lower one) gets a hole in its floor over the flight, and the lower room's walls stop at the upper floor.
   A flight that does not fit is reported in `warnings`, not silently shortened.
 - Doors: one marker per opening (centre and size of the opening, which room it leads to). Later stages
@@ -192,7 +193,7 @@ def build(plan: Plan) -> dict:
     door_h = float(m.get("door_h", DOOR_H))
     corridor_h = float(m.get("corridor_h", CORRIDOR_H))
     parts, doors = [], []
-    stair_parts, holes, caps, warnings = _stairs(plan, door_w)
+    stair_parts, holes, caps, warnings, footprints = _stairs(plan, door_w)
     for r in plan.rooms:
         p, d = _room_parts(plan, r, door_w, door_h, holes.get(r.id, ()), caps.get(r.id))
         parts += p
@@ -209,7 +210,7 @@ def build(plan: Plan) -> dict:
         "doors": doors,
         "stairs": [list(s) for s in plan.stairs],
         "warnings": warnings,
-        "nav": _nav(plan, parts),
+        "nav": _nav(plan, parts, footprints),
         "player_start": [starts[0].cx, starts[0].cy, starts[0].floor * FLOOR_HEIGHT] if starts else None,
     }
 
@@ -217,17 +218,32 @@ def build(plan: Plan) -> dict:
 MAX_SLOPE = 45.0       # NavMesh agent max slope (degrees); the stairs here are about 33 degrees
 
 
-def _nav(plan: Plan, parts: List[dict]) -> dict:
+def _check_point(r: PlacedRoom, blocked: List[Rect], clearance: float) -> Tuple[float, float]:
+    """The room's floor centre, or the clear point nearest to it when stairs stand there."""
+    def clear(x, y):
+        return not any(b[0] - clearance < x < b[2] + clearance and b[1] - clearance < y < b[3] + clearance for b in blocked)
+    if clear(r.cx, r.cy):
+        return r.cx, r.cy
+    m = WALL / 2 + clearance
+    cands = [(r.x + m + (r.w - 2 * m) * i / 8, r.y + m + (r.d - 2 * m) * j / 8) for i in range(9) for j in range(9)]
+    free = [c for c in cands if clear(*c)]
+    return min(free, key=lambda c: (c[0] - r.cx) ** 2 + (c[1] - r.cy) ** 2) if free else (r.cx, r.cy)
+
+
+def _nav(plan: Plan, parts: List[dict], footprints: Optional[Dict[str, List[Rect]]] = None) -> dict:
     """What the engines need to bake and check a NavMesh: the agent from the plan's capsule metrics, one check point
-    per room (floor centre, which the stair flights and door openings leave clear) and the bounds of everything built."""
+    per room (floor centre, or the nearest clear point when stairs stand there) and the bounds of everything built."""
     m = plan.metrics
+    radius = float(m.get("capsule_d", 0.84)) / 2
+    points = {r.id: _check_point(r, (footprints or {}).get(r.id, []), radius) for r in plan.rooms}
     lo = [min(p["center"][i] - p["size"][i] / 2 for p in parts) - 1.0 for i in range(3)] if parts else [0.0, 0.0, 0.0]
     hi = [max(p["center"][i] + p["size"][i] / 2 for p in parts) + 1.0 for i in range(3)] if parts else [0.0, 0.0, 0.0]
     return {
         "agent": {"radius": round(float(m.get("capsule_d", 0.84)) / 2, 4), "height": float(m.get("capsule_h", 1.92)),
                   "max_step": float(m.get("max_step", 0.45)), "max_slope": MAX_SLOPE},
         "start": next((r.id for r in plan.rooms if "start" in r.tags), plan.rooms[0].id if plan.rooms else ""),
-        "rooms": [{"id": r.id, "name": r.name, "point": [round(r.cx, 4), round(r.cy, 4), r.floor * FLOOR_HEIGHT]} for r in plan.rooms],
+        "rooms": [{"id": r.id, "name": r.name, "point": [round(points[r.id][0], 4), round(points[r.id][1], 4), r.floor * FLOOR_HEIGHT]}
+                  for r in plan.rooms],
         "bounds": [[round(v, 4) for v in lo], [round(v, 4) for v in hi]],
     }
 
@@ -255,11 +271,14 @@ def _overlap(a: PlacedRoom, b: PlacedRoom) -> bool:
     return a.x < b.x + b.w - EPS and b.x < a.x + a.w - EPS and a.y < b.y + b.d - EPS and b.y < a.y + a.d - EPS
 
 
-def _stairs(plan: Plan, door_w: float) -> Tuple[List[dict], Dict[str, List[Rect]], Dict[str, float], List[str]]:
-    """One straight flight per stair link, inside the lower room against a long wall, bottom step at the end
-    nearer that room's doors. Returns the step parts, holes to cut in the upper room's floor, wall caps for
-    the lower room (its walls stop at the upper floor when that room sits over it) and warnings."""
-    parts, holes, caps, warnings = [], {}, {}, []
+def _stairs(plan: Plan, door_w: float):
+    """Stairs for every stair link, inside the lower room. A straight flight runs along the long wall with fewer
+    doors, bottom step at the door end. When the room is too short for that, a switchback is built instead: flight A
+    climbs half the rise away from the doors, a half landing turns, and flight B climbs the rest back towards the
+    doors beside it, with entry space left in front of flight A. Rooms too small for either are reported, with the
+    size they would need. Returns (parts, holes to cut in upper floors, wall caps for lower rooms, warnings,
+    stair footprints per lower room)."""
+    parts, holes, caps, warnings, footprints = [], {}, {}, [], {}
     used: Dict[str, List[int]] = {}
     for pair in plan.stairs:
         ra, rb = plan.room(pair[0]), plan.room(pair[1])
@@ -272,42 +291,71 @@ def _stairs(plan: Plan, door_w: float) -> Tuple[List[dict], Dict[str, List[Rect]
         along_x = lo.w >= lo.d
         a0, a1 = (lo.x, lo.x + lo.w) if along_x else (lo.y, lo.y + lo.d)       # long axis
         c0, c1 = (lo.y, lo.y + lo.d) if along_x else (lo.x, lo.x + lo.w)       # cross axis
-        inner0, inner1 = a0 + WALL / 2, a1 - WALL / 2
-        width = max(0.6, min(STAIR_W, (c1 - c0) - WALL - 0.84))                # leave a capsule-wide walkway
-        if run > inner1 - inner0 + EPS:
-            warnings.append("Stairs {} -> {}: a {:.1f} m flight ({} steps) does not fit in {} ({:.1f} m inside); "
-                            "make the room longer or add a landing by hand".format(lo.name, up.name, run, n, lo.name, inner1 - inner0))
-        # long wall with fewer doors gets the flight; a second flight takes the other wall
+        length, across = (a1 - a0) - WALL, (c1 - c0) - WALL                   # inside the walls
+        # long wall with fewer doors takes the stairs; a second flight takes the other wall
         ops = _openings(plan, lo, door_w)
         long_sides = ("N", "S") if along_x else ("W", "E")
         taken = used.setdefault(lo.id, [])
         order = sorted((0, 1), key=lambda k: (len(ops[long_sides[k]]), k))
         side = next((k for k in order if k not in taken), order[0])
-        if len(taken) >= 2:
-            warnings.append("Stairs {} -> {}: {} already has two flights; this one overlaps".format(lo.name, up.name, lo.name))
-        taken.append(side)
-        v0 = c0 + WALL / 2 if side == 0 else c1 - WALL / 2 - width
         # bottom step at the end nearer the doors (doors on the short end walls count at that end)
         mids = [((a + b) / 2) for s_ in long_sides for (a, b, _o) in ops[s_]]
         ends = ("W", "E") if along_x else ("N", "S")
         mids += [a0] * len(ops[ends[0]]) + [a1] * len(ops[ends[1]])
-        climb_up = not mids or sum(mids) / len(mids) <= (a0 + a1) / 2
-        start = inner0 if climb_up else inner1
+        from_low_end = not mids or sum(mids) / len(mids) <= (a0 + a1) / 2
+
+        def rect(u0, u1, v0, v1):
+            """Local (u from the door end along the room, v from the stair wall across it) -> plan rectangle."""
+            au = sorted(((a0 + WALL / 2 + u0, a0 + WALL / 2 + u1) if from_low_end else (a1 - WALL / 2 - u1, a1 - WALL / 2 - u0)))
+            cv = sorted(((c0 + WALL / 2 + v0, c0 + WALL / 2 + v1) if side == 0 else (c1 - WALL / 2 - v1, c1 - WALL / 2 - v0)))
+            return (au[0], cv[0], au[1], cv[1]) if along_x else (cv[0], au[0], cv[1], au[1])
+
         z0 = lo.floor * FLOOR_HEIGHT
         name = "Stairs_to_" + up.id
-        for i in range(n):
-            s0, s1 = (start + i * TREAD, start + (i + 1) * TREAD) if climb_up else (start - (i + 1) * TREAD, start - i * TREAD)
-            top = (i + 1) * riser
-            if along_x:
-                parts.append(_part(lo.id, "%s_%02d" % (name, i + 1), "stair", (s0 + s1) / 2, v0 + width / 2, z0 + top / 2, TREAD, width, top))
-            else:
-                parts.append(_part(lo.id, "%s_%02d" % (name, i + 1), "stair", v0 + width / 2, (s0 + s1) / 2, z0 + top / 2, width, TREAD, top))
-        f0, f1 = (start, start + run) if climb_up else (start - run, start)
-        hole = (f0, v0, f1, v0 + width) if along_x else (v0, f0, v0 + width, f1)
-        holes.setdefault(up.id, []).append(hole)
+
+        def block(label, r, top):
+            x0, y0, x1, y1 = r
+            parts.append(_part(lo.id, label, "stair", (x0 + x1) / 2, (y0 + y1) / 2, z0 + top / 2, x1 - x0, y1 - y0, top))
+
+        straight_w = max(0.6, min(STAIR_W, across - 0.84))                     # leave a capsule-wide walkway
+        n1 = (n + 1) // 2
+        n2 = n - n1
+        turn_w = min(STAIR_W, (across - 0.84) / 2)
+        cut: List[Rect] = []
+        if run <= length + EPS:
+            for i in range(n):
+                block("%s_%02d" % (name, i + 1), rect(i * TREAD, (i + 1) * TREAD, 0, straight_w), (i + 1) * riser)
+            cut = [rect(0, run, 0, straight_w)]
+        elif turn_w >= 0.8 - EPS and n1 * TREAD + turn_w <= length + EPS:
+            w = turn_w
+            entry = length - (n1 * TREAD + w)                                  # free floor in front of flight A
+            for i in range(n1):                                                # flight A, away from the doors
+                block("%s_%02d" % (name, i + 1), rect(entry + i * TREAD, entry + (i + 1) * TREAD, 0, w), (i + 1) * riser)
+            turn = entry + n1 * TREAD
+            block(name + "_Landing", rect(turn, turn + w, 0, 2 * w), n1 * riser)
+            for j in range(n2):                                                # flight B, back towards the doors
+                block("%s_%02d" % (name, n1 + j + 1), rect(turn - (j + 1) * TREAD, turn - j * TREAD, w, 2 * w), (n1 + j + 1) * riser)
+            cut = [rect(entry, turn, 0, w), rect(turn, turn + w, 0, 2 * w), rect(turn - n2 * TREAD, turn, w, 2 * w)]
+            if taken:
+                warnings.append("Stairs {} -> {}: {} needs a switchback here and already has a flight; they overlap".format(lo.name, up.name, lo.name))
+        else:
+            up10 = lambda v: math.ceil(v * 10 - 1e-6) / 10                   # advice rounds up, never down
+            need_len = up10(n1 * TREAD + STAIR_W + WALL)
+            need_across = up10(2 * STAIR_W + 0.84 + WALL)
+            warnings.append("Stairs {} -> {}: {} ({:.1f} x {:.1f} m) is too small for a straight {:.1f} m flight or a switchback with a landing; "
+                            "make it at least {:.1f} x {:.1f} m (switchback) or {:.1f} m long (straight)".format(
+                                lo.name, up.name, lo.name, lo.w, lo.d, run, need_across, need_len, up10(run + WALL)))
+            for i in range(n):                                                 # still build the straight flight so the gap is visible
+                block("%s_%02d" % (name, i + 1), rect(i * TREAD, (i + 1) * TREAD, 0, straight_w), (i + 1) * riser)
+            cut = [rect(0, run, 0, straight_w)]
+        if len(taken) >= 2:
+            warnings.append("Stairs {} -> {}: {} already has two flights; this one overlaps".format(lo.name, up.name, lo.name))
+        taken.append(side)
+        holes.setdefault(up.id, []).extend(cut)
+        footprints.setdefault(lo.id, []).extend(cut)
         if _overlap(lo, up):
             caps[lo.id] = min(caps.get(lo.id, rise), rise)
         else:
             warnings.append("Stairs {} -> {}: {} is not above {}, so the top of the flight leads nowhere; "
                             "move it over the stairs in the plan".format(lo.name, up.name, up.name, lo.name))
-    return parts, holes, caps, warnings
+    return parts, holes, caps, warnings, footprints

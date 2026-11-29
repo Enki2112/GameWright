@@ -102,6 +102,33 @@ namespace Enki.GameWright.Editor
             return parts;
         }
 
+        /// <summary>
+        /// A switchback: flight A climbs half the rise towards +Z on the -X side, a half landing turns, flight B climbs the
+        /// rest back towards -Z on the +X side, ending on a landing slab. Footprint: 2 x width across,
+        /// ceil(steps / 2) treads + width along (the same layout gamewright/blockout.py builds in short stairwells).
+        /// </summary>
+        public static List<KitPart> Switchback(float rise, float width, float landing = 1.2f)
+        {
+            var parts = new List<KitPart>();
+            int n = Mathf.Max(2, Mathf.CeilToInt(rise / RiserMax - 1e-4f));
+            int n1 = (n + 1) / 2, n2 = n - n1;
+            float riser = rise / n, turn = n1 * Tread;
+            for (int i = 0; i < n1; i++)
+            {
+                float top = (i + 1) * riser;
+                parts.Add(new KitPart("Step_" + (i + 1).ToString("00"), "stair", new Vector3(-width / 2, top / 2, (i + 0.5f) * Tread), new Vector3(width, top, Tread)));
+            }
+            parts.Add(new KitPart("Half_Landing", "stair", new Vector3(0, n1 * riser / 2, turn + width / 2), new Vector3(2 * width, n1 * riser, width)));
+            for (int j = 0; j < n2; j++)
+            {
+                float top = (n1 + j + 1) * riser;
+                parts.Add(new KitPart("Step_" + (n1 + j + 1).ToString("00"), "stair", new Vector3(width / 2, top / 2, turn - (j + 0.5f) * Tread), new Vector3(width, top, Tread)));
+            }
+            if (landing > 0)
+                parts.Add(new KitPart("Landing", "floor", new Vector3(width / 2, rise - Slab / 2, turn - n2 * Tread - landing / 2), new Vector3(width, Slab, landing)));
+            return parts;
+        }
+
         /// <summary>A straight flight climbing towards +Z from z = 0, with a landing slab at the top.</summary>
         public static List<KitPart> Stairs(float rise, float width, float landing = 1.2f)
         {
@@ -151,6 +178,7 @@ namespace Enki.GameWright.Editor
         Bend bend;
         int stairFloors = 1;
         float stairW = 1.2f;
+        bool switchback;
         float arenaSize = 24, arenaH = 8;
         int arenaDoors = 1, pillars = 3;
         bool snap = true;
@@ -187,8 +215,11 @@ namespace Enki.GameWright.Editor
                 case Piece.Stairs:
                     stairFloors = EditorGUILayout.IntSlider("Storeys (3.6 m each)", stairFloors, 1, 3);
                     stairW = EditorGUILayout.Slider("Width (m)", stairW, 0.9f, 4);
+                    switchback = EditorGUILayout.Toggle(new GUIContent("Switchback", "Two half flights with a half landing; for short stairwells"), switchback);
                     int steps = Mathf.CeilToInt(stairFloors * 3.6f / RoomKit.RiserMax - 1e-4f);
-                    EditorGUILayout.LabelField(steps + " steps, " + (steps * RoomKit.Tread).ToString("0.0") + " m run + 1.2 m landing", EditorStyles.miniLabel);
+                    EditorGUILayout.LabelField(switchback
+                        ? string.Format("{0} steps; footprint {1:0.0} x {2:0.0} m + 1.2 m landing", steps, 2 * stairW, (steps + 1) / 2 * RoomKit.Tread + stairW)
+                        : steps + " steps, " + (steps * RoomKit.Tread).ToString("0.0") + " m run + 1.2 m landing", EditorStyles.miniLabel);
                     break;
                 case Piece.Arena:
                     arenaSize = EditorGUILayout.Slider("Size (m)", arenaSize, 12, 60);
@@ -212,7 +243,7 @@ namespace Enki.GameWright.Editor
                     var pts = new List<Vector2> { Vector2.zero, new Vector2(0, corLen) };
                     if (bend != Bend.Straight) pts.Add(new Vector2(bend == Bend.TurnLeft ? -bendLen : bendLen, corLen));
                     return RoomKit.Corridor(pts, corW, corH);
-                case Piece.Stairs: return RoomKit.Stairs(stairFloors * 3.6f, stairW);
+                case Piece.Stairs: return switchback ? RoomKit.Switchback(stairFloors * 3.6f, stairW) : RoomKit.Stairs(stairFloors * 3.6f, stairW);
                 default: return RoomKit.Arena(arenaSize, arenaH, arenaDoors, pillars);
             }
         }

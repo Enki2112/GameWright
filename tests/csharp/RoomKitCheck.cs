@@ -70,6 +70,33 @@ static class Program
         var land = st.Single(p => p.name == "Landing");
         Check(Math.Abs(land.center.y + land.size.y / 2 - 3.6f) < 1e-3, "stairs: landing not flush");
 
+        // switchback: 20 steps, each one riser above the last along the climb, half landing level with step 10,
+        // flights side by side (A on -X, B on +X), top landing flush with 3.6 m beyond flight B
+        var sb = RoomKit.Switchback(3.6f, 1.2f);
+        var sbSteps = sb.Where(p => p.name.StartsWith("Step_")).OrderBy(p => p.name).ToList();
+        Check(sbSteps.Count == 20, "switchback: " + sbSteps.Count + " steps");
+        float prevTop = 0;
+        foreach (var p in sbSteps)
+        {
+            float top = p.center.y + p.size.y / 2;
+            Check(Math.Abs(top - prevTop - 0.18f) < 1e-3, "switchback: " + p.name + " rises " + (top - prevTop));
+            prevTop = top;
+        }
+        var half = sb.Single(p => p.name == "Half_Landing");
+        Check(Math.Abs(half.center.y + half.size.y / 2 - 1.8f) < 1e-3, "switchback: half landing not at 1.8 m");
+        Check(sbSteps.Take(10).All(p => p.center.x < 0) && sbSteps.Skip(10).All(p => p.center.x > 0), "switchback: flights not side by side");
+        var topLanding = sb.Single(p => p.name == "Landing");
+        Check(Math.Abs(topLanding.center.y + topLanding.size.y / 2 - 3.6f) < 1e-3 && topLanding.center.z < sbSteps.Last().center.z, "switchback: top landing misplaced");
+        for (int i = 0; i < sb.Count; i++)
+            for (int j = i + 1; j < sb.Count; j++)
+            {
+                var a = sb[i]; var b = sb[j];
+                bool overlap = Math.Abs(a.center.x - b.center.x) < (a.size.x + b.size.x) / 2 - 1e-3 &&
+                               Math.Abs(a.center.y - b.center.y) < (a.size.y + b.size.y) / 2 - 1e-3 &&
+                               Math.Abs(a.center.z - b.center.z) < (a.size.z + b.size.z) / 2 - 1e-3;
+                Check(!overlap, "switchback: " + a.name + " overlaps " + b.name);
+            }
+
         // arena: pillars stay 4 m clear of the walls and off the door lines' approach
         var arena = RoomKit.Arena(24, 8, 1, 3);
         foreach (var p in arena.Where(p => p.kind == "pillar"))
