@@ -20,6 +20,12 @@ def _menu():
     e.set_tool_tip("Find a path from each level's start room to every room on the built NavMesh and list the rooms the player cannot reach")
     e.set_string_command(unreal.ToolMenuStringCommandType.PYTHON, "", "import gamewright_blockout as g; g.check_navigation()")
     tools.add_menu_entry("GameWright", e)
+    e = unreal.ToolMenuEntry(name="GameWrightPreview", type=unreal.MultiBlockType.MENU_ENTRY)
+    e.set_label("GameWright: Preview blockouts in 3D")
+    e.set_tool_tip("Look at every <level>.blockout.json in <Project>/GameWright in 3D in your browser (walls, doors, "
+                   "stairs, NavMesh links, lights, VFX). Changes nothing in the level.")
+    e.set_string_command(unreal.ToolMenuStringCommandType.PYTHON, "", "import gamewright_preview as g; g.preview()")
+    tools.add_menu_entry("GameWright", e)
     for name, label, tip, cmd in (
             ("GameWrightPublishConfig", "GameWright: Publish › Create publish.json",
              "Write <Project>/publish.json to fill in with your Steam, itch.io and Epic ids",

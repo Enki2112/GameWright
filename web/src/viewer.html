@@ -93,9 +93,11 @@ label.btn input { display: none; }
 <script>
 (() => {
 "use strict";
-// The Unity/Unreal "Preview" button fills in OWN with the level's blockout.json; it is listed first and shown on open.
+// The engines' Preview buttons fill in OWN: one {name, data} (Unity) or a list of them (Unreal, every level in the project).
+// Those levels are listed first, ahead of the samples, and the first is shown on open.
 const OWN = /*@@BLOCKOUT@@*/null;
-const SAMPLES = Object.assign({}, OWN && OWN.data && OWN.data.parts ? { [OWN.name]: OWN.data } : {}, /*@@SAMPLES@@*/{});
+const SAMPLES = Object.assign({}, ...[].concat(OWN || []).filter(o => o && o.data && o.data.parts).map(o => ({ [o.name]: o.data })),
+  /*@@SAMPLES@@*/{});
 const $ = id => document.getElementById(id);
 const h = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 if (!window.THREE) { document.body.insertAdjacentHTML("beforeend", '<div id="err">The 3D library did not load. Check the connection and reload.</div>'); return; }
