@@ -85,6 +85,39 @@ def test_unity_package_compiles_and_room_kit_geometry_holds(tmp_path):
     cfg = tmp_path / "kit.runtimeconfig.json"
     cfg.write_text(json.dumps({"runtimeOptions": {"tfm": "net%s.0" % version.split(".")[0],
                                                   "framework": {"name": "Microsoft.NETCore.App", "version": version}}}))
+    # a level the viewer has no sample of, for the Preview button check
+    import sys
+    sys.path.insert(0, ROOT)
+    from gamewright import blockout, gdd_reader, layout2d, templates
+    g = gdd_reader.read("## Levels\n" + templates.generate("loop", 6, 5, "Loop Test"))
+    data = blockout.build(layout2d.plan_level(g, g.levels[0]))
+    (tmp_path / "loop.blockout.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
+    env = dict(env, GW_VIEWER=os.path.join(PKG, "Editor", "Preview", "blockout_viewer.html"),
+               GW_BLOCKOUT=str(tmp_path / "loop.blockout.json"), GW_PREVIEW_OUT=str(tmp_path / "loop.preview.html"))
+
     res = subprocess.run([DOTNET, "exec", "--runtimeconfig", str(cfg), str(tmp_path / "kit.dll")], capture_output=True, timeout=120, env=env)
     out = res.stdout.decode("utf-8", "replace") + res.stderr.decode("utf-8", "replace")
     assert res.returncode == 0 and "ALL OK" in out, out
+    _check_preview_page(tmp_path / "loop.preview.html", len(data["parts"]))
+
+
+def _check_preview_page(page, parts):
+    """The page the Preview button writes opens on the user's level, ahead of the samples (skipped without Playwright)."""
+    sync_api = pytest.importorskip("playwright.sync_api")
+    with sync_api.sync_playwright() as pw:
+        try:
+            b = pw.chromium.launch(channel="chrome", headless=True, args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        except Exception as e:
+            pytest.skip("no Chrome for the preview check: %s" % e)
+        pg = b.new_page()
+        errors = []
+        pg.on("pageerror", lambda e: errors.append(str(e)))
+        pg.goto(page.as_uri())
+        pg.wait_for_function("() => window.gw", timeout=30000)
+        first = pg.evaluate("() => document.querySelector('#dataset').options[0].text")
+        selected = pg.evaluate("() => document.querySelector('#dataset').value")
+        stats = pg.inner_text("#stats")
+        b.close()
+    assert not errors, errors
+    assert first == selected == 'My "Loop" </script> level'
+    assert str(parts) in stats, stats

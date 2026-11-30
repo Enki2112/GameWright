@@ -57,8 +57,12 @@ def build_viewer():
     html = read(SRC, "viewer.html")
     html = html.replace("/*@@SAMPLES@@*/{}", json.dumps(viewer_samples(), separators=(",", ":")).replace("</", "<\\/"))
     out = os.path.join(ROOT, "web", "blockout_viewer.html")
-    with open(out, "w", encoding="utf-8", newline="\n") as f:
-        f.write(html)
+    # The Unity package ships a copy for its Preview button (it fills /*@@BLOCKOUT@@*/null with the level's data).
+    unity_copy = os.path.join(ROOT, "unity", "com.enki.gamewright", "Editor", "Preview", "blockout_viewer.html")
+    os.makedirs(os.path.dirname(unity_copy), exist_ok=True)
+    for path in (out, unity_copy):
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(html)
     return out
 
 

@@ -235,8 +235,14 @@ namespace Enki.GameWright.Editor
                         using (new EditorGUI.DisabledScope(!approved))
                         {
                             if (GUILayout.Button(C("Blockout", "blockout", "Build grey-box rooms, walls with door openings, corridors and stairs from the approved plan (ProBuilder meshes when ProBuilder is installed)"),
-                                    EditorStyles.miniButtonRight, GUILayout.Width(Classic ? 88 : 64)))
+                                    EditorStyles.miniButtonMid, GUILayout.Width(Classic ? 88 : 64)))
                                 BlockoutBuilder.Build(p);
+                        }
+                        using (new EditorGUI.DisabledScope(!File.Exists(BlockoutPreview.DataPath(p))))
+                        {
+                            if (GUILayout.Button(C("Preview", "preview", "Look at this level's blockout.json in 3D in your browser (walls, doors, stairs, NavMesh links, lights, VFX). Changes nothing in the scene."),
+                                    EditorStyles.miniButtonRight, GUILayout.Width(Classic ? 84 : 60)))
+                                BlockoutPreview.Open(p);
                         }
                     }
                 }

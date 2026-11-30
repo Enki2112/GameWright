@@ -17,6 +17,17 @@ static class Program
 
     static int Main()
     {
+        // Blockout Preview button: the viewer page gets the level's blockout.json filled in (the browser check is in Python)
+        var viewer = Environment.GetEnvironmentVariable("GW_VIEWER");
+        if (viewer != null)
+        {
+            Check(BlockoutPreview.Fill("<script>const OWN = null;</script>", "x", "{}") == null, "preview: page without a slot is refused");
+            var page = BlockoutPreview.Fill(System.IO.File.ReadAllText(viewer), "My \"Loop\" </script> level",
+                System.IO.File.ReadAllText(Environment.GetEnvironmentVariable("GW_BLOCKOUT")));
+            Check(page != null && !page.Contains("/*@@BLOCKOUT@@*/"), "preview: level filled in");
+            System.IO.File.WriteAllText(Environment.GetEnvironmentVariable("GW_PREVIEW_OUT"), page ?? "");
+        }
+
         // corridors: straight, turning left, turning right; walk the centreline and a capsule radius either side
         foreach (var turn in new[] { 0f, -6f, 6f })
         {
