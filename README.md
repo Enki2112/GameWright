@@ -24,6 +24,8 @@ python -m gamewright docs/GDD_TEMPLATE.md --out "D:/Game Projects/MyGame/GameWri
 ```
 Open `out/research_station.plan.svg`. In Unity: Window > GameWright, browse to `out`, Approve, Blockout.
 
+Video guide (2 min 9 s, narrated): [From approved plan to blockout](https://claude.ai/artifact/Kf5EhA9YbKbxXwGfkpXt6J).
+
 Unity install: Package Manager > Add package from disk > `unity/com.enki.gamewright/package.json`.
 Unreal install: copy `unreal/GameWright` into `<Project>/Plugins/`, enable it, restart.
 
