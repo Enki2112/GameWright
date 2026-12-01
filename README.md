@@ -36,6 +36,8 @@ Unreal install: copy `unreal/GameWright` into `<Project>/Plugins/`, enable it, r
   ProBuilder is installed. Pieces are for sketching and skip the plan gate.
 
 ## Props and scale sheets
+Video guide (2 min 42 s, narrated): [Props with real sizes](https://claude.ai/artifact/LEtDcdLDjYhz3zEhp12Wrc).
+
 - List props in the GDD under `## Props`, one per bullet with a real size, role, placement and rooms:
   `- Supply chest: 1.4 x 0.7 x 0.9 m, low cover, [[Lobby]] x3, concept: concept/supply_chest.png`. Lint checks the size
   against room ceilings and floors and against cover and step heights.
