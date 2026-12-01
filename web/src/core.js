@@ -14,6 +14,7 @@ const GW = (() => {
     ["missions", ["mission", "missions", "quest", "quests", "objectives", "story beats"]],
     ["characters", ["character", "characters", "player", "cast", "npc"]],
     ["enemies", ["enemy", "enemies", "ai", "bosses", "creatures"]],
+    ["props", ["prop", "props", "set dressing", "furniture", "objects"]],
     ["items", ["item", "items", "weapons", "pickups", "loot", "inventory"]],
     ["music", ["music", "audio", "soundtrack"]],
     ["ui", ["ui", "menus", "menu", "screens", "hud", "interface"]],
@@ -25,6 +26,13 @@ const GW = (() => {
   const HEIGHT = /(?:height|ceiling|tall)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*m/i;
   const FLOOR = /(?:floor|level|storey)\s*[:=]?\s*(-?\d+)\b/i;
   const CONNECT = /(?:connects?\s+(?:to|with)|leads?\s+to|->|→|door\s+to)\s+(.+?)(?:[.;]|$)/i;
+  const SIZE3 = /(\d+(?:\.\d+)?)\s*(?:cm|m)?\s*[x×*]\s*(\d+(?:\.\d+)?)\s*(?:cm|m)?\s*[x×*]\s*(\d+(?:\.\d+)?)\s*(cm|m)\b/i;
+  const ROOM_REF = /\[\[([^\]]+)\]\]\s*(?:[x×]\s*(\d+))?/gi;
+  const CONCEPT_REF = /concept\s*[:=]\s*([^\s,;]+)/i;
+  const PROP_ROLES = [["low_cover", ["low cover", "half cover"]], ["full_cover", ["full cover", "high cover", "tall cover"]], ["cover", ["cover"]],
+    ["walkable", ["walkable", "climbable", "step on", "jump on"]], ["interactable", ["interactable", "interact", "usable"]],
+    ["blocker", ["blocker", "obstacle"]], ["decor", ["decor", "decoration", "dressing"]]];
+  const PROP_PLACES = [["corner", ["corner"]], ["wall", ["against wall", "against the wall", "wall"]], ["floor", ["centre", "center", "middle", "open floor", "floor"]]];
   const OBJ_KINDS = [["defeat", ["defeat", "kill", "destroy", "eliminate", "beat"]], ["collect", ["collect", "find", "gather", "pick up", "retrieve", "grab"]],
     ["interact", ["activate", "hack", "open", "use", "press", "unlock", "repair", "switch"]],
     ["escort", ["escort", "protect", "guide"]], ["survive", ["survive", "hold out", "wait"]],
@@ -86,8 +94,24 @@ const GW = (() => {
     return { id: mid + "_o" + (idx + 1), text, kind, target: tm ? slug(tm[1]) : "", count: cm && kind === "collect" ? parseInt(cm[1], 10) : 1 };
   }
 
+  // 'Server rack: 0.6 x 1.0 x 2.0 m, full cover, against wall, [[Server Hall]] x6, concept: refs/rack.png' (gdd_reader.parse_prop)
+  function parseProp(text, idx) {
+    const [name, rest] = nameAndRest(stripLabel(text, "prop"));
+    const p = { id: slug(name) || "prop_" + (idx + 1), name, size_m: [], role: "prop", place: "", rooms: [], concept: "", notes: rest, locked: false };
+    const sm = text.match(SIZE3);
+    if (sm) { const k = sm[4].toLowerCase() === "cm" ? 0.01 : 1; p.size_m = [1, 2, 3].map(i => Math.round(parseFloat(sm[i]) * k * 1e4) / 1e4); }
+    for (const m of text.matchAll(ROOM_REF)) p.rooms.push({ room: slug(m[1]), count: m[2] ? parseInt(m[2], 10) : 1 });
+    const cm = text.match(CONCEPT_REF); if (cm) p.concept = cm[1];
+    const low = rest.replace(ROOM_REF, " ").replace(new RegExp(CONCEPT_REF.source, "gi"), " ").toLowerCase();
+    const has = w => wordRe(w).test(low);
+    const role = PROP_ROLES.find(([, ws]) => ws.some(has)); p.role = role ? role[0] : "prop";
+    if (p.role === "cover" && p.size_m.length) p.role = p.size_m[2] <= 1.3 ? "low_cover" : "full_cover";
+    const place = PROP_PLACES.find(([, ws]) => ws.some(has)); p.place = place ? place[0] : "";
+    return p;
+  }
+
   function read(md, titleHint) {
-    const g = { title: titleHint || "Untitled", genre: "", camera: "", summary: "", needs: {}, levels: [], missions: [], actors: [], items: [],
+    const g = { title: titleHint || "Untitled", genre: "", camera: "", summary: "", needs: {}, levels: [], missions: [], actors: [], items: [], props: [],
       music: [], ui: [], sfx: [], cutscenes: [], preferences: {}, systems: { engine: "unity", controller: "", ai: [], frameworks: [], suggestions: {} },
       flags: [], version: 1 };
     let section = null, level = null, mission = null, cut = null;
@@ -155,6 +179,8 @@ const GW = (() => {
             (low.includes("key") || low.includes("keycard")) ? "key" : ["health", "potion", "medkit", "ammo"].some(w => low.includes(w)) ? "consumable" : "pickup";
           g.items.push({ id: slug(name), name, kind, notes: rest });
         }
+      } else if (section === "props") {
+        for (const b of bl) g.props.push(parseProp(b, g.props.length));
       } else if (section === "music") {
         for (const b of bl) {
           const [name, rest] = nameAndRest(b);
@@ -194,6 +220,32 @@ const GW = (() => {
   const findRoom = (L, key) => { const k = slug(key); return L.rooms.find(r => r.id === k || slug(r.name) === k) || null; };
 
   // ------------------------------------------------------------------ lint
+  const fm = v => v.toFixed(2).replace(/\.?0+$/, "");
+  function lintProps(g, add) {   // gdd_lint._lint_props
+    const WALL = 0.2, CAPSULE_H = 1.92, MAX_STEP = 0.45;
+    for (const p of g.props) {
+      const where = "Prop " + p.name;
+      if (!p.size_m.length) add("warn", where, "No size: add 'W x D x H m' (e.g. '0.6 x 1.0 x 2.0 m'). It is not placed until it has one.");
+      if (!p.rooms.length) add("info", where, "Not placed in any room; add '[[Room]] x N' to place it.");
+      for (const ref of p.rooms) {
+        const rooms = g.levels.flatMap(L => L.rooms.filter(r => r.id === ref.room));
+        if (!rooms.length) add("error", where, "Placed in unknown room '" + ref.room + "'.");
+        if (!p.size_m.length) continue;
+        const [w, d, h] = p.size_m;
+        for (const r of rooms) {
+          const iw = r.size_m[0] - WALL, id = r.size_m[1] - WALL;
+          if (h > r.height_m) add("error", where, fm(h) + " m tall: does not fit under the " + r.name + " ceiling (" + fm(r.height_m) + " m).");
+          if (!((w <= iw && d <= id) || (d <= iw && w <= id))) add("error", where, fm(w) + " x " + fm(d) + " m footprint does not fit inside " + r.name + " (" + fm(r.size_m[0]) + " x " + fm(r.size_m[1]) + " m).");
+        }
+      }
+      if (!p.size_m.length) continue;
+      const h = p.size_m[2];
+      if (p.role === "low_cover" && !(h >= 0.8 && h <= 1.3)) add("warn", where, "Low cover is usually 0.8 to 1.3 m tall (hidden when crouched, shoot over it standing); this is " + fm(h) + " m.");
+      if (p.role === "full_cover" && h < CAPSULE_H) add("warn", where, "Full cover should hide a standing character (" + fm(CAPSULE_H) + " m capsule); this is " + fm(h) + " m.");
+      if (p.role === "walkable" && h > MAX_STEP) add("info", where, fm(h) + " m is higher than the " + fm(MAX_STEP) + " m step: the player needs a jump, ramp or steps to get on it.");
+    }
+  }
+
   function lint(g) {
     const out = [], add = (severity, where, message) => out.push({ severity, where, message });
     if (!g.genre) add("warn", "Overview", "No genre stated (e.g. 'Genre: third-person stealth shooter').");
@@ -226,6 +278,7 @@ const GW = (() => {
       if (!c.exit) add("warn", "Cutscene " + c.name, "No exit state (what gameplay resumes into).");
       if (c.level && !findLevel(g, c.level)) add("error", "Cutscene " + c.name, "Refers to unknown level '" + c.level + "'.");
     }
+    lintProps(g, add);
     if (!g.music.length) add("info", "Music", "No music zones; one ambient zone per level will be created.");
     return out;
   }

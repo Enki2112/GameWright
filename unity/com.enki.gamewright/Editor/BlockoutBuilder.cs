@@ -77,6 +77,7 @@ namespace Enki.GameWright.Editor
                 ["wall"] = Mat("M_Blockout_Wall", new Color(.66f, .68f, .71f)),
                 ["lintel"] = Mat("M_Blockout_Lintel", new Color(.58f, .60f, .64f)),
                 ["stair"] = Mat("M_Blockout_Stair", new Color(.80f, .62f, .30f)),
+                ["prop"] = Mat("M_Blockout_Prop", new Color(.36f, .61f, .79f)),   // GDD props: grey-box proxies at real size
             };
             var names = plan.rooms.ToDictionary(r => r.id, r => r.name);
             var groups = new System.Collections.Generic.Dictionary<string, Transform>();

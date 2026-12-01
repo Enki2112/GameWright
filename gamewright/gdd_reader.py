@@ -8,7 +8,7 @@ An optional AI pass (Claude) can fill gaps; it is not required.
 import re
 from typing import List, Optional, Tuple
 
-from .gamespec import (GameSpec, Level, Room, Mission, Objective, Actor, Item, MusicZone, UIScreen, SfxEvent, Cutscene, slug)
+from .gamespec import (GameSpec, Level, Room, Mission, Objective, Actor, Item, Prop, MusicZone, UIScreen, SfxEvent, Cutscene, slug)
 
 SECTION_KEYS = [
     ("overview", ["overview", "summary", "concept", "pitch", "about"]),
@@ -16,6 +16,7 @@ SECTION_KEYS = [
     ("missions", ["mission", "missions", "quest", "quests", "objectives", "story beats"]),
     ("characters", ["character", "characters", "player", "cast", "npc"]),
     ("enemies", ["enemy", "enemies", "ai", "bosses", "creatures"]),
+    ("props", ["prop", "props", "set dressing", "furniture", "objects"]),
     ("items", ["item", "items", "weapons", "pickups", "loot", "inventory"]),
     ("music", ["music", "audio", "soundtrack"]),
     ("ui", ["ui", "menus", "menu", "screens", "hud", "interface"]),
@@ -28,6 +29,13 @@ SIZE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:m)?\s*[x×*]\s*(\d+(?:\.\d+)?)\s*m\b", 
 HEIGHT = re.compile(r"(?:height|ceiling|tall)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*m", re.I)
 FLOOR = re.compile(r"(?:floor|level|storey)\s*[:=]?\s*(-?\d+)\b", re.I)
 CONNECT = re.compile(r"(?:connects?\s+(?:to|with)|leads?\s+to|->|→|door\s+to)\s+(.+?)(?:[.;]|$)", re.I)
+SIZE3 = re.compile(r"(\d+(?:\.\d+)?)\s*(?:cm|m)?\s*[x×*]\s*(\d+(?:\.\d+)?)\s*(?:cm|m)?\s*[x×*]\s*(\d+(?:\.\d+)?)\s*(cm|m)\b", re.I)
+ROOM_REF = re.compile(r"\[\[([^\]]+)\]\]\s*(?:[x×]\s*(\d+))?", re.I)
+CONCEPT_REF = re.compile(r"concept\s*[:=]\s*([^\s,;]+)", re.I)
+PROP_ROLES = [("low_cover", ["low cover", "half cover"]), ("full_cover", ["full cover", "high cover", "tall cover"]), ("cover", ["cover"]),
+              ("walkable", ["walkable", "climbable", "step on", "jump on"]), ("interactable", ["interactable", "interact", "usable"]),
+              ("blocker", ["blocker", "obstacle"]), ("decor", ["decor", "decoration", "dressing"])]
+PROP_PLACES = [("corner", ["corner"]), ("wall", ["against wall", "against the wall", "wall"]), ("floor", ["centre", "center", "middle", "open floor", "floor"])]
 OBJ_KINDS = [("defeat", ["defeat", "kill", "destroy", "eliminate", "beat"]), ("collect", ["collect", "find", "gather", "pick up", "retrieve", "grab"]),
              ("interact", ["activate", "hack", "open", "use", "press", "unlock", "repair", "switch"]),
              ("escort", ["escort", "protect", "guide"]), ("survive", ["survive", "hold out", "wait"]),
@@ -110,6 +118,28 @@ def parse_room(text: str, idx: int) -> Room:
     if mm:
         r.music = mm.group(1).strip()
     return r
+
+
+def parse_prop(text: str, idx: int) -> Prop:
+    """'Server rack: 0.6 x 1.0 x 2.0 m, full cover, against wall, [[Server Hall]] x6, concept: refs/rack.png'"""
+    name, rest = _name_and_rest(_strip_label(text, "prop"))
+    p = Prop(id=slug(name) or "prop_{}".format(idx + 1), name=name, notes=rest)
+    sm = SIZE3.search(text)
+    if sm:
+        k = 0.01 if sm.group(4).lower() == "cm" else 1.0
+        p.size_m = [round(float(sm.group(i)) * k, 4) for i in (1, 2, 3)]
+    for m in ROOM_REF.finditer(text):
+        p.rooms.append({"room": slug(m.group(1)), "count": int(m.group(2)) if m.group(2) else 1})
+    cm = CONCEPT_REF.search(text)
+    if cm:
+        p.concept = cm.group(1)
+    low = CONCEPT_REF.sub(" ", ROOM_REF.sub(" ", rest)).lower()     # room names and paths do not set role/place
+    has = lambda w: re.search(r"\b" + re.escape(w) + r"\b", low) is not None
+    p.role = next((r for r, ws in PROP_ROLES if any(has(w) for w in ws)), "prop")
+    if p.role == "cover" and p.size_m:
+        p.role = "low_cover" if p.size_m[2] <= 1.3 else "full_cover"
+    p.place = next((pl for pl, ws in PROP_PLACES if any(has(w) for w in ws)), "")
+    return p
 
 
 def parse_objective(text: str, idx: int, mid: str) -> Objective:
@@ -208,6 +238,9 @@ def read(md: str, title_hint: str = "") -> GameSpec:
                 kind = "weapon" if any(w in low for w in ("gun", "rifle", "sword", "weapon", "pistol", "bow")) else \
                     "key" if ("key" in low or "keycard" in low) else "consumable" if any(w in low for w in ("health", "potion", "medkit", "ammo")) else "pickup"
                 g.items.append(Item(id=slug(name), name=name, kind=kind, notes=rest))
+        elif section == "props":
+            for b in bl:
+                g.props.append(parse_prop(b, len(g.props)))
         elif section == "music":
             for b in bl:
                 name, rest = _name_and_rest(b)

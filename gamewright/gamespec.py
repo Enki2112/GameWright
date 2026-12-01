@@ -74,6 +74,21 @@ class Item:
 
 
 @dataclass
+class Prop:
+    """A prop, environmental prop or object with real-world size, from the GDD's '## Props' section.
+    size_m is [width, depth, height] in metres (empty when the GDD gives none: it is then not placed)."""
+    id: str
+    name: str
+    size_m: List[float] = field(default_factory=list)
+    role: str = "prop"      # prop | low_cover | full_cover | cover | walkable | interactable | blocker | decor
+    place: str = ""         # wall | floor | corner ("" = by role: cover and blockers on the floor, the rest on a wall)
+    rooms: List[dict] = field(default_factory=list)     # [{"room": room id, "count": n}]
+    concept: str = ""       # concept reference image
+    notes: str = ""
+    locked: bool = False
+
+
+@dataclass
 class MusicZone:
     id: str
     name: str
@@ -127,6 +142,7 @@ class GameSpec:
     missions: List[Mission] = field(default_factory=list)
     actors: List[Actor] = field(default_factory=list)
     items: List[Item] = field(default_factory=list)
+    props: List[Prop] = field(default_factory=list)
     music: List[MusicZone] = field(default_factory=list)
     ui: List[UIScreen] = field(default_factory=list)
     sfx: List[SfxEvent] = field(default_factory=list)
@@ -186,6 +202,7 @@ def from_dict(d: dict) -> GameSpec:
         g.missions.append(Mission(**dict({k: v for k, v in m.items() if k != "objectives"}, objectives=objs)))
     g.actors = [Actor(**a) for a in d.get("actors", [])]
     g.items = [Item(**a) for a in d.get("items", [])]
+    g.props = [Prop(**a) for a in d.get("props", [])]
     g.music = [MusicZone(**a) for a in d.get("music", [])]
     g.ui = [UIScreen(**a) for a in d.get("ui", [])]
     g.sfx = [SfxEvent(**a) for a in d.get("sfx", [])]
@@ -213,6 +230,7 @@ def merge(old: GameSpec, new: GameSpec) -> GameSpec:
         if oldL and not L.locked:
             L.rooms = keep(oldL.rooms, L.rooms)
     new.missions = keep(old.missions, new.missions)
+    new.props = keep(old.props, new.props)
     if old.systems.controller and not new.systems.controller:
         new.systems = old.systems
     return new

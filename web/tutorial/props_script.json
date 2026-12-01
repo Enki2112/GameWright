@@ -1,0 +1,15 @@
+[
+  {"id": "p01_intro", "text": "GameWright can now give every prop a real size. One number per prop, written once in the design document, drives the blockout, the scale sheets and your asset tools."},
+  {"id": "p02_gdd", "text": "Add a Props section to the design document. Each bullet is one prop: its width, depth and height in metres or centimetres, a role like low cover or interactable, where it goes, and the rooms it goes in, with a count. You can point to a concept image too."},
+  {"id": "p03_lint", "text": "GameWright checks the sizes before anything is built. A prop with no size isn't placed. It flags props taller than the ceiling, cover that's too low or too tall, and rooms that don't exist."},
+  {"id": "p04_cli", "text": "Run the GameWright command as usual. As well as the plan and the blockout, it now writes one spec file per prop, in a props folder."},
+  {"id": "p05_spec", "text": "The spec file is the prop's size of record. It holds the size, a tolerance, the pivot at the base centre, the role and the rooms. Authority says where the size came from: the design document for now."},
+  {"id": "p06_sheet", "text": "Next, make the scale sheets. Each one draws the prop's front, side and top at one true scale, next to a one point seven two metre figure, the door, the step height and the cover band. Your concept sits beside it, marked not to scale. Nothing is measured from the picture."},
+  {"id": "p07_concept", "text": "You also get the concept itself with a size strip: the dimensions, the role, and a silhouette at true scale next to the figure. That's the reference to hand to an artist or a modelling tool."},
+  {"id": "p08_lineup", "text": "And a lineup of every prop side by side, so you can see at a glance if anything is out of proportion."},
+  {"id": "p09_blockout", "text": "In the blockout, every prop becomes a box at its real size, coloured by role. Wall props stand against a wall, cover stands in the open, and the preview counts what was placed. Unity and Unreal build the same boxes."},
+  {"id": "p10_fit", "text": "Props stay clear of doors and stairs, and must leave a walkway for the player. Ask for forty filing cabinets in a small office, and GameWright places what fits and tells you the rest didn't."},
+  {"id": "p11_measured", "text": "When the real model is done, write its measured size into the spec file and set authority to measured. The next run keeps that size, and tells you if the design document disagrees."},
+  {"id": "p12_skills", "text": "Your asset skills now read these spec files. The prop pack, environment and production contract skills take the size from the spec, make scale sheets with this command, and write measured sizes back after import."},
+  {"id": "p13_outro", "text": "Sizes in the design document, checked, built and drawn to scale. Add a Props section to your design document and run GameWright."}
+]

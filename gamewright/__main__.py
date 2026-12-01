@@ -8,7 +8,7 @@ in the .plan.json or press Approve in the engine plugin).
 import argparse
 import os
 
-from . import blockout, gdd_reader, gdd_lint, layout2d
+from . import blockout, gdd_reader, gdd_lint, layout2d, props
 from .gamespec import GameSpec, merge
 
 
@@ -20,6 +20,9 @@ def main(argv=None):
         return publish.main(args[1:])
     if args and args[0] == "template":
         return template_main(args[1:])
+    if args and args[0] == "scale-sheet":
+        from . import scale_sheet
+        return scale_sheet.main(args[1:])
     ap = argparse.ArgumentParser(prog="gamewright")
     ap.add_argument("gdd")
     ap.add_argument("--out", default="gamewright_out")
@@ -37,6 +40,12 @@ def main(argv=None):
     spec.flags = gdd_lint.lint(spec)
     lines = ["# GDD lint: " + gdd_lint.summary(spec.flags), ""]
     lines += ["- **{}** · {} · {}".format(i["severity"].upper(), i["where"], i["message"]) for i in spec.flags]
+    prop_specs, prop_notes = props.sync(spec.props, a.out)
+    lines += ["- **NOTE** · Props · " + n for n in prop_notes]
+    for n in prop_notes:
+        print("props: " + n)
+    if prop_specs:
+        print("props: {} spec file(s) in {}".format(len(prop_specs), os.path.join(a.out, "props")))
     with open(os.path.join(a.out, "gdd_lint.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
     # systems
@@ -89,7 +98,7 @@ def main(argv=None):
                 "approval cleared: the plan changed, review and approve it again" if previous.approved else "draft")
             print("{}: kept {} hand-placed room(s) and your metrics; {}".format(L.id, kept, state))
         plan.save(plan_path)
-        for w in blockout.save(plan, os.path.join(a.out, L.id + ".blockout.json"))["warnings"]:
+        for w in blockout.save(plan, os.path.join(a.out, L.id + ".blockout.json"), prop_specs)["warnings"]:
             print("{}: blockout: {}".format(L.id, w))
         with open(os.path.join(a.out, L.id + ".plan.svg"), "w", encoding="utf-8") as f:
             f.write(layout2d.render_svg(plan, spec, "{} · {}".format(spec.title, L.name)))

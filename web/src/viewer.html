@@ -103,8 +103,9 @@ const h = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", 
 if (!window.THREE) { document.body.insertAdjacentHTML("beforeend", '<div id="err">The 3D library did not load. Check the connection and reload.</div>'); return; }
 
 const MOOD_COL = { neutral: "#f2ecdf", safe: "#ffd19a", tension: "#9ec6ff", combat: "#ffb877", boss: "#ff5a45", outdoor: "#bfe3ff" };
-const KIND_COL = { floor: 0x4a536e, wall: 0x868ea3, lintel: 0x6f7891, stair: 0xc08a40 };
-const LAYERS = [["walls", "Walls", true], ["xray", "See-through walls", false], ["upper", "Upper floors", true], ["doors", "Door triggers", false],
+const KIND_COL = { floor: 0x4a536e, wall: 0x868ea3, lintel: 0x6f7891, stair: 0xc08a40, prop: 0x5d9cc9 };
+const ROLE_COL = { low_cover: 0x6fb38a, full_cover: 0x3f8f6a, walkable: 0xc9b25d, interactable: 0x5db8c9, blocker: 0xb5655d, decor: 0x9a8fb8 };
+const LAYERS = [["walls", "Walls", true], ["xray", "See-through walls", false], ["upper", "Upper floors", true], ["doors", "Door triggers", false], ["props", "Props", true],
   ["links", "NavMesh links", true], ["lights", "Lights", true], ["vfx", "VFX", true], ["labels", "Room labels", true]];
 const layer = Object.fromEntries(LAYERS.map(([k, , on]) => [k, on]));
 
@@ -136,7 +137,7 @@ const dot = (() => { const c = document.createElement("canvas"); c.width = c.hei
 function clear() {
   scene.remove(world); world.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => m.dispose()); });
   world = new THREE.Group(); scene.add(world);
-  groups = { walls: new THREE.Group(), floors: new THREE.Group(), doors: new THREE.Group(), links: new THREE.Group(), lights: new THREE.Group(), vfx: new THREE.Group() };
+  groups = { walls: new THREE.Group(), floors: new THREE.Group(), doors: new THREE.Group(), links: new THREE.Group(), lights: new THREE.Group(), vfx: new THREE.Group(), props: new THREE.Group() };
   Object.values(groups).forEach(g => world.add(g));
   vfxSystems = []; linkLines = []; pointLights = [];
 }
@@ -194,7 +195,14 @@ function addLink(l) {
 function load(d, name) {
   clear(); data = d;
   const mats = Object.fromEntries(Object.entries(KIND_COL).map(([k, c]) => [k, new THREE.MeshStandardMaterial({ color: c, roughness: .95, metalness: 0, transparent: true })]));
+  const propEdge = new THREE.LineBasicMaterial({ color: 0x0d1420, transparent: true, opacity: .55 });
   for (const p of d.parts) {
+    if (p.kind === "prop") {   // grey-box proxies at real size, tinted by gameplay role, with edges so rows read
+      const mat = new THREE.MeshStandardMaterial({ color: ROLE_COL[p.role] || KIND_COL.prop, roughness: .8, metalness: 0 });
+      const mesh = box(p, mat); mesh.userData.kind = "prop"; mesh.userData.prop = p.prop; groups.props.add(mesh);
+      const e = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), propEdge); e.position.copy(mesh.position); e.userData.floor = mesh.userData.floor; groups.props.add(e);
+      continue;
+    }
     const mesh = box(p, mats[p.kind] || mats.wall);
     mesh.userData.kind = p.kind;
     (p.kind === "floor" ? groups.floors : groups.walls).add(mesh);
@@ -230,17 +238,19 @@ function load(d, name) {
   $("rooms").innerHTML = rooms.map(r => `<li><button type="button" data-room="${h(r.id)}" aria-pressed="false"><span class="dot" style="background:${MOOD_COL[r.mood]}"></span>${h(r.name)}<span class="mood">${h(r.mood)}</span></button></li>`).join("");
   $("labels").innerHTML = rooms.map(r => `<div class="lbl" data-room="${h(r.id)}">${h(r.name)}<i>${h(r.mood)}</i></div>`).join("");
   const counts = { parts: d.parts.length, doors: (d.doors || []).length, stairs: d.parts.filter(p => p.kind === "stair" && /_01$/.test(p.name)).length,
-    links: ((d.nav && d.nav.links) || []).length, lights: atm.lights.length, vfx: (atm.vfx || []).length };
+    links: ((d.nav && d.nav.links) || []).length, lights: atm.lights.length, vfx: (atm.vfx || []).length,
+    props: (d.props || []).reduce((a, q) => a + q.placed, 0), propsWanted: (d.props || []).reduce((a, q) => a + q.wanted, 0) };
   const switchback = d.parts.some(p => /_Landing$/.test(p.name));
   $("stats").innerHTML = `<h2>${h(name || d.level)}</h2><dl>
     <dt>Parts</dt><dd>${counts.parts}</dd><dt>Door openings</dt><dd>${counts.doors}</dd>
     <dt>Stair flights</dt><dd>${counts.stairs}${switchback ? " (switchback)" : ""}</dd>
-    <dt>NavMesh links</dt><dd>${counts.links}</dd><dt>Lights</dt><dd>${counts.lights}${atm.sun ? " + sun" : ""}</dd><dt>VFX</dt><dd>${counts.vfx}</dd>
+    <dt>NavMesh links</dt><dd>${counts.links}</dd><dt>Lights</dt><dd>${counts.lights}${atm.sun ? " + sun" : ""}</dd><dt>VFX</dt><dd>${counts.vfx}</dd>${counts.propsWanted ? `<dt>Props placed</dt><dd>${counts.props} of ${counts.propsWanted}</dd>` : ""}
     <dt>Agent</dt><dd>r ${d.nav.agent.radius} · h ${d.nav.agent.height} m</dd></dl>` +
     ((d.warnings || []).length ? d.warnings.map(w => `<div class="warn">${h(w)}</div>`).join("") : `<div class="ok">No blockout warnings.</div>`);
   const used = [...new Set(rooms.map(r => r.mood))];
   $("legend").innerHTML = `<h2>Legend</h2>` + used.map(m => `<span><i style="background:${MOOD_COL[m]}"></i>${m} light</span>`).join("") +
-    `<span><i style="background:#2bbfb3"></i>Door link</span><span><i style="background:#ffb547"></i>Stair link</span><span><i style="background:#3fb68b"></i>Door trigger</span>`;
+    `<span><i style="background:#2bbfb3"></i>Door link</span><span><i style="background:#ffb547"></i>Stair link</span><span><i style="background:#3fb68b"></i>Door trigger</span>` +
+    [...new Set(d.parts.filter(p => p.kind === "prop").map(p => p.role))].map(r => `<span><i style="background:#${(ROLE_COL[r] || KIND_COL.prop).toString(16).padStart(6, "0")}"></i>${h(r.replace("_", " "))} prop</span>`).join("");
   applyLayers(); view("persp", 0);
 }
 
@@ -255,6 +265,7 @@ function applyLayers() {
   groups.walls.visible = layer.walls;
   groups.walls.children.forEach(m => { m.visible = vis(m); m.material.opacity = layer.xray ? .22 : 1; m.material.depthWrite = !layer.xray; });
   groups.floors.children.forEach(m => m.visible = vis(m));
+  groups.props.visible = layer.props; groups.props.children.forEach(o => o.visible = vis(o));
   groups.doors.visible = layer.doors; groups.links.visible = layer.links; groups.vfx.visible = layer.vfx;
   [groups.doors, groups.links, groups.vfx, groups.lights].forEach(g => g.children.forEach(o => o.visible = vis(o)));
   groups.lights.children.forEach(o => { if (o.isMesh) o.visible = layer.lights && vis(o); else if (o.isPointLight) o.visible = vis(o) && layer.lights; });

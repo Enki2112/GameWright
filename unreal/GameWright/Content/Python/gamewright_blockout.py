@@ -27,6 +27,7 @@ BASE_MATERIAL = "/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"
 MATERIAL_DIR = "/Game/GameWright/Blockout"
 COLOURS = {   # linear colours per part kind, same intent as the Unity materials
     "floor": (0.18, 0.19, 0.22), "wall": (0.40, 0.42, 0.45), "lintel": (0.31, 0.33, 0.37), "stair": (0.60, 0.33, 0.07),
+    "prop": (0.11, 0.33, 0.58),   # GDD props: grey-box proxies at real size
 }
 CM = 100.0
 VOLUME_BRUSH_CM = 200.0      # a spawned NavMeshBoundsVolume starts as a 200 cm cube

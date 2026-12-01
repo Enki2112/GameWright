@@ -21,7 +21,7 @@ import json
 import math
 from typing import Dict, List, Optional, Tuple
 
-from . import atmosphere
+from . import atmosphere, props as P
 from .layout2d import Plan, PlacedRoom
 
 FLOOR_HEIGHT = 3.6     # storey height used by the planner's elevation and the engine builders
@@ -187,8 +187,9 @@ def _corridor_parts(c, height: float) -> List[dict]:
     return parts
 
 
-def build(plan: Plan) -> dict:
-    """Blockout parts for an approved plan (the caller decides whether to require approval)."""
+def build(plan: Plan, props: Optional[List[dict]] = None) -> dict:
+    """Blockout parts for an approved plan (the caller decides whether to require approval). `props` are asset spec
+    dicts (props.sync / props.spec_from_prop): each sized prop becomes grey proxy boxes in the rooms it lists."""
     m = plan.metrics
     door_w = float(m.get("door_w", 1.2))
     door_h = float(m.get("door_h", DOOR_H))
@@ -202,6 +203,14 @@ def build(plan: Plan) -> dict:
     parts += stair_parts
     for c in plan.corridors:
         parts += _corridor_parts(c, corridor_h)
+    radius = float(m.get("capsule_d", 0.84)) / 2
+    prop_parts, prop_warn, prop_rects, prop_summary = P.place(plan, props or [], doors, footprints, stair_links, radius,
+                                                             WALL, FLOOR_HEIGHT, _part)
+    parts += prop_parts
+    warnings += prop_warn
+    walkable = {k: list(v) for k, v in footprints.items()}
+    for k, v in prop_rects.items():
+        walkable.setdefault(k, []).extend(v)
     starts = [r for r in plan.rooms if "start" in r.tags]
     return {
         "level": plan.level,
@@ -211,7 +220,8 @@ def build(plan: Plan) -> dict:
         "doors": doors,
         "stairs": [list(s) for s in plan.stairs],
         "warnings": warnings,
-        "nav": dict(_nav(plan, parts, footprints), links=_door_links(doors) + stair_links),
+        "props": prop_summary,
+        "nav": dict(_nav(plan, parts, walkable), links=_door_links(doors) + stair_links),
         "atmosphere": atmosphere.build(plan, footprints),
         "player_start": [starts[0].cx, starts[0].cy, starts[0].floor * FLOOR_HEIGHT] if starts else None,
     }
@@ -280,8 +290,8 @@ def signature(plan: Plan) -> str:
     return rooms + "|" + _f(m.get("door_w", 1.2)) + "," + _f(m.get("corridor_w", 2.4))
 
 
-def save(plan: Plan, path: str) -> dict:
-    data = build(plan)
+def save(plan: Plan, path: str, props: Optional[List[dict]] = None) -> dict:
+    data = build(plan, props)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=1)
     return data

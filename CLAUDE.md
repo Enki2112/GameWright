@@ -14,10 +14,12 @@ Rules
 
 Skills
 - `.claude/skills/gamewright-blockout`: stage 4 end to end (templates, blockout, stairs, NavMesh + links, lighting/VFX, checks).
+- `.claude/skills/gamewright-props`: prop sizes (GDD `## Props`, `props/<id>.spec.json`, blockout proxies, scale sheets).
 
 Commands
 - `python -m pytest -q tests`
 - `python -m gamewright <GDD.md> --out <dir> [--project <unity/unreal>] [--engine unity|unreal]`
+- `python -m gamewright scale-sheet <out>/props [--image concept.png] [--front]` (prop scale sheets, concept size strips, lineup)
 - `python -m gamewright template <hub|linear|arena|loop|tower> [--into <GDD.md>]` (procedural level layouts)
 - `python web/build.py` after editing `web/src/` (the browser planner mirrors `gamewright/`; tests check parity)
 - `tests/test_unity_csharp.py` compiles the Unity package against an installed Unity 6 (set `GAMEWRIGHT_PROBUILDER_DLL`

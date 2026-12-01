@@ -42,6 +42,13 @@ A short paragraph about the game.
 - Medkit: restores health
 - Suppressed pistol: weapon
 
+## Props
+- Server rack: 0.6 x 1.0 x 2.0 m, full cover, against wall, [[Server Hall]] x8, concept: concept/props/server_rack.png
+- Supply crate: 1.2 x 1.2 x 1.0 m, low cover, [[Lobby]] x3, [[Server Hall]] x2
+- Security desk: 1.6 x 0.8 x 0.75 m, interactable, against wall, [[Security Office]]
+- Filing cabinet: 0.5 x 0.6 x 1.3 m, against wall, [[Security Office]] x2
+- Generator: 3 x 2 x 2.4 m, blocker, centre, [[Generator Room]]
+
 ## Music
 - Tension: low drones, distant metal creaks [[Lobby]] [[Airlock]]
 - Combat: pulsing synth percussion [[Server Hall]]
@@ -77,6 +84,9 @@ Rules the reader understands:
   and "connects to A, B".
 - One objective per bullet under "### Mission: Name (level: Level)". Verbs pick the trigger type:
   reach, collect/find, activate/hack/open, defeat, escort, survive, escape, talk, defend.
+- One prop per bullet under "## Props": "Name: W x D x H m" (or cm), a role (low cover, full cover, cover,
+  walkable, interactable, blocker, decor), where it goes (against wall, corner, centre) and rooms as "[[Room]] x N";
+  optional "concept: path/to/image.png". GameWright writes props/<prop>.spec.json and places grey proxies in the blockout.
 - Music zones list rooms in [[double brackets]].
 - Anything missing is reported by GDD lint; nothing is invented.
 -->

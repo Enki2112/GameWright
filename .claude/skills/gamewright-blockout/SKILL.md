@@ -46,6 +46,7 @@ GDD.md --(CLI: read, lint, plan)--> <level>.plan.json --(approve)--> <level>.blo
 | Corridors | Floor + side walls per segment; outer wall runs past a corner, inner wall stops short |
 | Stairs | 18 cm max risers, 28 cm treads, inside the lower room against the long wall with fewer doors, bottom at the door end. Too short for a straight flight -> **switchback**: half flight, half landing, half flight back. Too small for either -> warning with the size needed (rounded up). Upper floors are laid out over their stair room; the floor above gets openings over flights and landing; lower-room walls stop under it |
 | Doors | Trigger volume per opening (for the Wire stage) |
+| Props | Grey-box proxies at real size from the GDD's `## Props` / `props/<id>.spec.json`, clear of doors, stairs and walkways; what does not fit is a warning. See the `gamewright-props` skill |
 | NavMesh | Agent = plan capsule (radius 0.42, height 1.92, step 0.45, slope 45). Unity: NavMeshSurface bake (needs `com.unity.ai.navigation`), saved as `NavMesh-Blockout_<level>.asset` beside the scene. Unreal: NavMeshBoundsVolume + RecastNavMesh agent + `RebuildNavigation` |
 | NavMesh links | One two-way link per door opening and per stair flight (Unity NavMeshLink, Unreal NavLinkProxy) |
 | Reachability | Unity: start room -> every room, **on foot first, then with links**; a room only reachable through links means a doorway/corridor/stair is too tight for the agent. Unreal: Tools > GameWright: Check NavMesh after the background build |

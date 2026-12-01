@@ -341,7 +341,9 @@ def produce(page_source, script, audio_dir, final_name, make_scenes, ready_js, t
             frames.append((ev["metadata"]["timestamp"], path))
             cdp.send("Page.screencastFrameAck", {"sessionId": ev["sessionId"]})
         cdp.on("Page.screencastFrame", on_frame)
-        page.add_init_script("document.addEventListener('DOMContentLoaded', () => {" + OVERLAY + "; tw.title(true, %s); })" % json.dumps(title))
+        # top page only: an embedded page (iframe) must not get its own cursor, captions or title card
+        page.add_init_script("if (window.top === window) document.addEventListener('DOMContentLoaded', () => {" + OVERLAY +
+                             "; tw.title(true, %s); })" % json.dumps(title))
         page.goto("file:///" + page_html.replace("\\", "/"))
         cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 92, "maxWidth": W, "maxHeight": H, "everyNthFrame": every_nth})
         nap(0.3)

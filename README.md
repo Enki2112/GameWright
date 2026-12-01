@@ -35,6 +35,17 @@ Unreal install: copy `unreal/GameWright` into `<Project>/Plugins/`, enable it, r
   doors per side, a straight or L-shaped corridor, a stair flight, or an arena with pillars. ProBuilder meshes when
   ProBuilder is installed. Pieces are for sketching and skip the plan gate.
 
+## Props and scale sheets
+- List props in the GDD under `## Props`, one per bullet with a real size, role, placement and rooms:
+  `- Supply chest: 1.4 x 0.7 x 0.9 m, low cover, [[Lobby]] x3, concept: concept/supply_chest.png`. Lint checks the size
+  against room ceilings and floors and against cover and step heights.
+- The CLI writes `props/<prop>.spec.json` (the prop's size of record, shared with asset tools) and places grey-box
+  proxies in the blockout, clear of doors, stairs and walkways. Measured sizes written back to a spec file win over
+  the GDD, with a note.
+- `python -m gamewright scale-sheet <out>/props` draws a scale sheet per prop (front, side and top at true scale next
+  to a 1.72 m figure, the door, step and cover heights, with the concept beside it), the concept with a size strip,
+  and a lineup of every prop. See `.claude/skills/gamewright-props`.
+
 ## Web plan editor
 `web/gamewright_planner.html` runs the GDD reader, lint, systems pick and 2D planner in the browser (a JS port of
 `gamewright/`, kept in step with the Python on `docs/GDD_TEMPLATE.md`). Drag rooms, watch the checks update, approve,

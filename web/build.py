@@ -39,7 +39,7 @@ def viewer_samples():
     """Blockout data for the preview's sample levels, made by the real Python blockout (so it never drifts)."""
     import sys
     sys.path.insert(0, ROOT)
-    from gamewright import blockout, gdd_reader, layout2d, templates
+    from gamewright import blockout, gdd_reader, layout2d, props, templates
     gdd = read(ROOT, "docs", "GDD_TEMPLATE.md")
     levels = [
         ("Research Station (sample GDD, 4 x 5 m stairwell)", gdd.replace("Stairwell (4 x 6 m", "Stairwell (4 x 5 m")),
@@ -49,7 +49,7 @@ def viewer_samples():
     out = {}
     for label, md in levels:
         g = gdd_reader.read(md)
-        out[label] = blockout.build(layout2d.plan_level(g, g.levels[0]))
+        out[label] = blockout.build(layout2d.plan_level(g, g.levels[0]), [props.spec_from_prop(p) for p in g.props])
     return out
 
 
