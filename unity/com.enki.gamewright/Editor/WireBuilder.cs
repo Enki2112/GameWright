@@ -40,17 +40,21 @@ namespace Enki.GameWright.Editor
 
         public static string DataPath(string planPath) => planPath.Substring(0, planPath.Length - ".plan.json".Length) + ".wire.json";
 
+        /// <summary>Keeps a subtree out of NavMesh bakes (a NavMeshModifier set to ignore); set by the AI Navigation assembly.
+        /// Locked doors carve the NavMesh at runtime instead, so the opening comes back when they unlock.</summary>
+        public static Action<GameObject> NavExclude;
+
         static Vector3 U(float[] v) => v == null || v.Length < 3 ? Vector3.zero : new Vector3(v[0], v[2], -v[1]);
         static Vector3 USize(float[] v) => v == null || v.Length < 3 ? Vector3.one : new Vector3(v[0], v[2], v[1]);
 
         public static void Build(string planPath)
         {
             var path = DataPath(planPath);
-            if (!File.Exists(path)) { Fail("No " + Path.GetFileName(path) + ". Run: python -m gamewright wire <out>"); return; }
+            if (!File.Exists(path)) { GameWrightUtil.Fail("No " + Path.GetFileName(path) + ". Run: python -m gamewright wire <out>"); return; }
             var text = File.ReadAllText(path);
             var data = JsonUtility.FromJson<Wire>(text);
             var root = data != null ? GameObject.Find("Blockout_" + data.level) : null;
-            if (root == null) { Fail("Build the blockout first (Blockout button)."); return; }
+            if (root == null) { GameWrightUtil.Fail("Build the blockout first (Blockout button)."); return; }
             Debug.Log("[GameWright] Wire: " + Build(root, data, SpawnPoints(text), JsonNames.Read(text, "names")));
         }
 
@@ -82,6 +86,7 @@ namespace Enki.GameWright.Editor
             if (old != null) Undo.DestroyObjectImmediate(old.gameObject);
             var wire = new GameObject("Wire").transform;
             wire.SetParent(root.transform, false);
+            NavExclude?.Invoke(wire.gameObject);       // markers, pickups and locked doors stay out of NavMesh bakes
             string Room(string id) => id != null && names.TryGetValue(id, out var n) ? n : id;
             Transform Child(string name) { var t = new GameObject(name).transform; t.SetParent(wire, false); return t; }
             var used = new List<string>();
@@ -254,7 +259,7 @@ namespace Enki.GameWright.Editor
         static Material Material(Color c)
         {
             if (mats.TryGetValue(c, out var m) && m != null) return m;
-            m = new Material(Shader.Find(GameWrightUtil.LitShader()) ?? Shader.Find("Standard")) { color = c, name = "M_Wire" };
+            m = GameWrightUtil.MakeMaterial("M_Wire", c);
             return mats[c] = m;
         }
 
@@ -270,8 +275,6 @@ namespace Enki.GameWright.Editor
         }
 
         static string Slug(string s) => System.Text.RegularExpressions.Regex.Replace(s.ToLowerInvariant(), "[^a-z0-9]+", "_").Trim('_');
-
-        static void Fail(string message) => EditorUtility.DisplayDialog("GameWright", message, "OK");
     }
 
     /// <summary>Reads a flat {"id": "name"} object, which JsonUtility cannot.</summary>

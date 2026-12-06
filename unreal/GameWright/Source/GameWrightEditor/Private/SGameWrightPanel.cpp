@@ -83,8 +83,13 @@ void SGameWrightPanel::Construct(const FArguments& InArgs)
 					{
 						FMessageDialog::Open(EAppMsgType::Ok, LOCTEXT("HelpText",
 							"Run the GameWright CLI on your GDD:\n  python -m gamewright GDD.md --out <Project>/GameWright --engine unreal\n\n"
-							"Then pick that folder here, review the lint and suggested systems, open each 2D plan, approve it, "
-							"and build the blockout. Tools > GameWright has the same actions as menu entries."));
+							"Then pick that folder here and review the GDD lint and the suggested systems. Open each 2D plan and "
+							"Approve it; nothing is built from a draft plan.\n"
+							"Blockout: rooms, doors, stairs, NavMesh, lights and VFX. Preview shows it in 3D.\n"
+							"Dress: python -m gamewright dress <folder> --catalog <dress_catalog.json>, then Dress.\n"
+							"Wire: python -m gamewright wire <folder>, then Wire (mission, triggers, locks, spawners, music, SFX, HUD).\n"
+							"Validate: python -m gamewright validate <folder>, then Validate, then Play in Editor to watch the playtest bot.\n\n"
+							"Tools > GameWright has the same steps as menu entries."));
 						return FReply::Handled();
 					})
 				]
@@ -153,13 +158,22 @@ void SGameWrightPanel::Load()
 
 int32 SGameWrightPanel::CurrentStage() const
 {
+	// The stage to do next (earlier ones show ticked), from the files the furthest approved plan has.
 	if (!bHasSpec) return 0;
 	if (Plans.Num() == 0) return 1;
+	int32 Best = 2;
 	for (const TPair<FString, bool>& P : Approved)
 	{
-		if (P.Value) return 3;
+		if (!P.Value) continue;
+		int32 Stage = 3;
+		FString Playtest;
+		if (FFileHelper::LoadFileToString(Playtest, *Sibling(P.Key, TEXT(".playtest.json"))) && Playtest.Contains(TEXT("\"passed\": true"))) Stage = 7;
+		else if (FPaths::FileExists(Sibling(P.Key, TEXT(".validate.json")))) Stage = 6;
+		else if (FPaths::FileExists(Sibling(P.Key, TEXT(".wire.json")))) Stage = 5;
+		else if (FPaths::FileExists(Sibling(P.Key, TEXT(".dress.json")))) Stage = 4;
+		Best = FMath::Max(Best, Stage);
 	}
-	return 2;
+	return Best;
 }
 
 bool SGameWrightPanel::ReadSection(const FString& Key, bool bDefault)
@@ -221,7 +235,12 @@ TSharedRef<SWidget> SGameWrightPanel::MakePlanRow(const FString& PlanPath)
 	const bool bHasSvg = FPaths::FileExists(Sibling(PlanPath, TEXT(".plan.svg")));
 	const bool bHasDress = FPaths::FileExists(Sibling(PlanPath, TEXT(".dress.json")));
 	const bool bHasWire = FPaths::FileExists(Sibling(PlanPath, TEXT(".wire.json")));
-	return SNew(SHorizontalBox)
+	const bool bHasValidate = FPaths::FileExists(Sibling(PlanPath, TEXT(".validate.json")));
+	// Two rows: the plan (name, status, Open, Approve), then its stages, so the tab stays usable when docked narrow.
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+		SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 		[
 			SNew(STextBlock).Text(FText::FromString(LevelName(PlanPath))).ToolTipText(FText::FromString(PlanPath))
@@ -243,6 +262,10 @@ TSharedRef<SWidget> SGameWrightPanel::MakePlanRow(const FString& PlanPath)
 			.ToolTipText(LOCTEXT("ApproveTip", "Mark this 2D plan approved so the blockout may use it"))
 			.OnClicked_Lambda([this, PlanPath] { Approve(PlanPath); return FReply::Handled(); })
 		]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(16, 2, 0, 4)
+		[
+		SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().AutoWidth().Padding(1, 0)
 		[
 			SNew(SButton).Text(LOCTEXT("Blockout", "Blockout")).IsEnabled(bApproved)
@@ -280,12 +303,24 @@ TSharedRef<SWidget> SGameWrightPanel::MakePlanRow(const FString& PlanPath)
 		[
 			SNew(SButton).Text(LOCTEXT("Wire", "Wire")).IsEnabled(bApproved && bHasWire)
 			.ToolTipText(LOCTEXT("WireTip", "Place the mission, triggers, locked doors, spawners, pickups, checkpoints, music zones, "
-				"SFX map and cutscene hooks from <level>.wire.json (python -m gamewright wire). One undo removes it."))
+				"SFX map, HUD and cutscene hooks from <level>.wire.json (python -m gamewright wire). One undo removes it."))
 			.OnClicked_Lambda([PlanPath]
 			{
 				GameWrightPython::Run(TEXT("import gamewright_wire as g; g.build(") + GameWrightPython::Literal(PlanPath) + TEXT(")"));
 				return FReply::Handled();
 			})
+		]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(1, 0)
+		[
+			SNew(SButton).Text(LOCTEXT("Validate", "Validate")).IsEnabled(bApproved && bHasValidate)
+			.ToolTipText(LOCTEXT("ValidateTip", "Show <level>.validate.json's findings (python -m gamewright validate), walk its route on "
+				"the NavMesh and place a playtest bot. Play in Editor to watch it run the mission; it writes <level>.playtest.json."))
+			.OnClicked_Lambda([PlanPath]
+			{
+				GameWrightPython::Run(TEXT("import gamewright_validate as g; g.build(") + GameWrightPython::Literal(PlanPath) + TEXT(")"));
+				return FReply::Handled();
+			})
+		]
 		];
 }
 
@@ -448,11 +483,6 @@ void SGameWrightPanel::Rebuild()
 	}
 	Body->AddSlot().AutoHeight().Padding(0, 2) [ MakePlans() ];
 	Body->AddSlot().AutoHeight().Padding(0, 2) [ MakePublish() ];
-	Body->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0, 10)
-	[
-		SNew(STextBlock).Text(LOCTEXT("Later", "Dress, Wire and Validate are coming in the next stages."))
-		.Font(FAppStyle::GetFontStyle("SmallFont")).ColorAndOpacity(FSlateColor::UseSubduedForeground())
-	];
 }
 
 #undef LOCTEXT_NAMESPACE

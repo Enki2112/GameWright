@@ -18,7 +18,7 @@ Companion to [TrimForge](https://github.com/Enki2112/TrimForge), which prepares 
 | Asset import from TrimForge | Lives in TrimForge as **TrimForge Bridge** (`engine/` in the TrimForge repo); GameWright reads its data when present |
 | Dress: role-tagged catalog (`dress_catalog.json` or TrimForge manifests), modular wall/floor tiling, prop swaps, clutter scatter, report; Unity and Unreal builders | Built, tested (pytest); Unreal Dress runs in a headless UE 5.8 editor; Unity compiles (csc) |
 | Wire: missions (ordered objectives), triggers, locked doors with keys, spawners, pickups, checkpoints and autosave, music zones with crossfades, SFX bound to events, HUD, cutscene hooks; GameWright runtime components (Unity) and `GameWrightRuntime` module (Unreal) | Built, tested (pytest); Unreal Wire runs in a headless UE 5.8 editor (mission completes in order); Unity compiles (csc) |
-| Validate stage | Spec only (docs/SPEC.md) |
+| Validate: the mission played on the room graph (keys before locks, soft-locks, one-way links), placement and nav checks, per-platform budgets, a report with fixes; playtest bot on the NavMesh (Unity and Unreal) | Built, tested (pytest); Unreal bot completed the sample mission 4/4 in PIE (headless UE 5.8); Unity compiles (csc), not yet run in the Unity editor |
 
 ## Try it
 ```
@@ -85,6 +85,22 @@ The **Wire** button (Unity window, Unreal GameWright tab) places GameWright's ow
 controller or AI plugin: the player is any player-controlled pawn (or a GameObject tagged `Player`). Use your own
 assets by name: `Audio/music_<zone>` and `sfx_<id>` clips, and a prefab or Blueprint named after the actor id
 (`station_guard` or `BP_StationGuard`); otherwise placeholders are used and listed.
+
+## Validate (stage 7)
+`python -m gamewright validate <out> [--level id]` plays the mission on the level's room graph with a bot that picks
+up what it can reach, and writes `<level>.validate.json` and a `<level>.validate.md` report:
+- **mission**: each objective has something that completes it, its room is reachable in order (a key before its
+  lock), collected items are placed in the right number, defeat objectives have enemies;
+- **soft-locks**: a key behind its own door, a one-way link that strands the player;
+- **placement and nav**: triggers, pickups and spawn points inside their rooms, spawns clear of doors, door
+  openings wide enough for the agent, rooms the start cannot reach, wire/dress data built from an older blockout;
+- **budgets**: instances, lights, shadowed lights, spawned actors and triggers for the platforms the GDD names
+  (`Platform: PC, Mobile`). These are rules of thumb; put a `budgets.json` next to the plan to use your own.
+
+It exits non-zero when the level cannot be completed. The **Validate** button (Unity window, Unreal GameWright tab)
+shows the findings, path-finds every leg of the route on the real NavMesh and places a **playtest bot** at the player
+start. Press Play (Play in Editor) and the bot walks the route, picks up, interacts and talks, opens locked doors
+when it holds the key (defeat is scripted), and writes `<level>.playtest.json` with where it got stuck, if it did.
 
 ## Web plan editor
 `web/gamewright_planner.html` runs the GDD reader, lint, systems pick and 2D planner in the browser (a JS port of

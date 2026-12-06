@@ -1,16 +1,21 @@
 {
   "name": "com.enki.gamewright",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "GameWright",
-  "description": "From a game design document to a playable level: GDD lint, controller/AI suggestions, an approved 2D plan, then blockout, dressing, gameplay wiring and validation. Reads TrimForge Bridge asset data when present.",
+  "description": "From a game design document to a playable level: GDD lint, controller/AI suggestions, an approved 2D plan, then blockout, dressing, gameplay wiring (missions, triggers, locks, spawners, music, SFX, HUD) and validation with a NavMesh playtest bot. Optional: ProBuilder (editable blockout meshes) and AI Navigation (NavMesh bake and links). Reads TrimForge Bridge asset data when present.",
   "unity": "2022.3",
   "author": {
-    "name": "Enki2112"
+    "name": "Enki2112",
+    "url": "https://github.com/Enki2112"
   },
   "keywords": [
     "gamewright",
     "level design",
     "gdd",
-    "blockout"
-  ]
+    "blockout",
+    "playtest",
+    "mission"
+  ],
+  "documentationUrl": "https://github.com/Enki2112/GameWright#readme",
+  "changelogUrl": "https://github.com/Enki2112/GameWright/blob/master/unity/com.enki.gamewright/CHANGELOG.md"
 }

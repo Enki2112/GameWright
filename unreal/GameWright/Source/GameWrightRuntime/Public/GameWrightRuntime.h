@@ -107,6 +107,10 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	UFUNCTION() void HandleEvent(const FString& EventName);
+	/** Raises objective.<id>.start, announces it, then completes it at once if the player already did it. */
+	void StartCurrent();
+	/** Holding the items a collect objective asks for (picked up early), or standing in its room, completes it. */
+	void CatchUp();
 	void Announce(const FString& Text) const;
 };
 
@@ -145,7 +149,8 @@ protected:
 	bool bTaken = false;
 };
 
-/** A door locked until the player holds the key item; the blocker also blocks navigation until it opens. */
+/** A door locked until the player holds the key item. The door blocks movement, not the NavMesh: the blockout's
+ *  NavMesh is static, so a door that cut it would leave the opening closed after it unlocks. */
 UCLASS()
 class GAMEWRIGHTRUNTIME_API AGameWrightLock : public AActor
 {
@@ -267,4 +272,62 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	UFUNCTION() void HandleEvent(const FString& Name);
+};
+
+USTRUCT(BlueprintType)
+struct FGameWrightBotLeg
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameWright") FString Objective;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameWright") FString Text;
+	/** walk, take, interact, talk or defeat */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameWright") FString Action;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameWright") FString Trigger;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameWright") TArray<FString> Targets;
+	/** Waypoints then the goal, world cm. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameWright") TArray<FVector> Points;
+};
+
+/**
+ * Stage 7 playtest bot: walks the route from <level>.validate.json on the NavMesh in Play in Editor, does each
+ * objective's action (take, interact, talk; defeat is scripted) and checks the mission moves on. Tagged "Player", so
+ * triggers and locks treat it as the player. Locked doors stop it until it holds the key. Writes ReportPath (JSON).
+ */
+UCLASS()
+class GAMEWRIGHTRUNTIME_API AGameWrightPlaytestBot : public AActor
+{
+	GENERATED_BODY()
+public:
+	AGameWrightPlaytestBot();
+	virtual void Tick(float DeltaSeconds) override;
+
+	UPROPERTY(VisibleAnywhere, Category = "GameWright") TObjectPtr<class UCapsuleComponent> Capsule;
+	UPROPERTY(VisibleAnywhere, Category = "GameWright") TObjectPtr<UStaticMeshComponent> Body;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameWright") FString Level;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameWright") TArray<FGameWrightBotLeg> Legs;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameWright") FString ReportPath;
+	/** cm/s */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameWright") float Speed = 450.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameWright") float TimeDilation = 2.f;
+	/** Seconds without progress before the bot reports itself stuck. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GameWright") float StuckSeconds = 8.f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "GameWright") FString Status;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "GameWright") TArray<FString> Log;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "GameWright") bool bPassed = false;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "GameWright") float Metres = 0.f;
+
+protected:
+	virtual void BeginPlay() override;
+	void StartLeg();
+	bool PathTo(const FVector& Target);
+	void Act(const FGameWrightBotLeg& Leg);
+	void Note(const FString& Line);
+	void Finish(bool bOk, const FString& Why);
+
+	int32 LegIndex = 0, PointIndex = 0, PathIndex = 0;
+	TArray<FVector> Path;
+	float Elapsed = 0.f, LastProgress = 0.f, WaitUntil = -1.f;
+	bool bWaitingForMission = false, bDone = false, bStarted = false;
+	FVector Goal = FVector::ZeroVector;
+	float BestDistance = 0.f;
 };

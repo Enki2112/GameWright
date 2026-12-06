@@ -20,8 +20,8 @@ namespace Enki.GameWright.Editor
         public static string ProjectRoot => Path.GetDirectoryName(Application.dataPath);
         public static string ConfigPath
         {
-            get => EditorPrefs.GetString("GameWright.PublishConfig", Path.Combine(ProjectRoot, "publish.json"));
-            set => EditorPrefs.SetString("GameWright.PublishConfig", value);
+            get => GameWrightUtil.GetProjectString("GameWright.PublishConfig", Path.Combine(ProjectRoot, "publish.json"));
+            set => GameWrightUtil.SetProjectString("GameWright.PublishConfig", value);
         }
         public static string Python
         {
@@ -31,8 +31,8 @@ namespace Enki.GameWright.Editor
         /// <summary>Folder that contains the gamewright Python package (the GameWright repo).</summary>
         public static string CliRoot
         {
-            get => EditorPrefs.GetString("GameWright.CliRoot", "");
-            set => EditorPrefs.SetString("GameWright.CliRoot", value);
+            get => GameWrightUtil.GetProjectString("GameWright.CliRoot", "");
+            set => GameWrightUtil.SetProjectString("GameWright.CliRoot", value);
         }
 
         public static readonly StringBuilder Log = new StringBuilder();

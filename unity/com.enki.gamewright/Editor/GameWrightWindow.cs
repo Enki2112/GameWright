@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 using UnityEngine;
@@ -5,10 +6,9 @@ using UnityEngine;
 namespace Enki.GameWright.Editor
 {
     /// <summary>
-    /// Window > GameWright. Stage 1 here: load the GameSpec + 2D plans produced by
-    /// `python -m gamewright <GDD.md> --out <folder> --project <this project>`, show lint, systems
-    /// and plans, and approve a plan. Later stages (dress, wire, validate) are added by Claude Code
-    /// following docs/SPEC.md.
+    /// Window > GameWright: loads the GameSpec and 2D plans written by
+    /// `python -m gamewright <GDD.md> --out <folder> --project <this project>`, shows lint, systems and plans, approves a
+    /// plan, and runs each later stage from its data file: Blockout, Dress, Wire and Validate (with the playtest bot).
     /// Layout follows Unity's own windows: a toolbar, a quiet stage line, foldout sections, plain list rows.
     /// </summary>
     public class GameWrightWindow : EditorWindow
@@ -19,7 +19,7 @@ namespace Enki.GameWright.Editor
         Vector2 scroll;
         string specJson, lintMd, systemsMd;
         string[] plans = new string[0];
-        readonly System.Collections.Generic.Dictionary<string, bool> approvedCache = new System.Collections.Generic.Dictionary<string, bool>();
+        readonly Dictionary<string, bool> approvedCache = new Dictionary<string, bool>();
         bool showLint, showSystems = true, showPlans = true, showPublish, buildFirst = true;
         Vector2 logScroll;
 
@@ -42,7 +42,7 @@ namespace Enki.GameWright.Editor
 
         void OnEnable()
         {
-            folder = EditorPrefs.GetString("GameWright.OutputFolder", "");
+            folder = GameWrightUtil.GetProjectString("GameWright.OutputFolder", "");
             showLint = EditorPrefs.GetBool("GameWright.ShowLint", false);
             showSystems = EditorPrefs.GetBool("GameWright.ShowSystems", true);
             showPlans = EditorPrefs.GetBool("GameWright.ShowPlans", true);
@@ -125,19 +125,32 @@ namespace Enki.GameWright.Editor
         // Cached at Load() so OnGUI does not read every plan file on each repaint.
         bool IsApproved(string plan) => approvedCache.TryGetValue(plan, out var a) && a;
 
+        /// <summary>The stage to do next (earlier ones show ticked), from the files the furthest approved plan has.</summary>
         int CurrentStage()
         {
             if (specJson == null) return 0;
             if (plans.Length == 0) return 1;
-            foreach (var p in plans) if (IsApproved(p)) return 3;
-            return 2;
+            int best = 2;
+            foreach (var p in plans)
+                if (IsApproved(p)) best = System.Math.Max(best, PlanStage(p));
+            return best;
+        }
+
+        static int PlanStage(string plan)
+        {
+            var playtest = GameWrightUtil.Sibling(plan, ".playtest.json");
+            if (File.Exists(playtest) && File.ReadAllText(playtest).Contains("\"passed\": true")) return 7;
+            if (File.Exists(GameWrightUtil.Sibling(plan, ".validate.json"))) return 6;
+            if (File.Exists(GameWrightUtil.Sibling(plan, ".wire.json"))) return 5;
+            if (File.Exists(GameWrightUtil.Sibling(plan, ".dress.json"))) return 4;
+            return 3;
         }
 
         void BrowseFolder()
         {
             var f = EditorUtility.OpenFolderPanel("GameWright output", folder, "");
             if (string.IsNullOrEmpty(f)) return;
-            folder = f; EditorPrefs.SetString("GameWright.OutputFolder", f); Load();
+            folder = f; GameWrightUtil.SetProjectString("GameWright.OutputFolder", f); Load();
         }
 
         static bool Section(bool open, string title, string key)
@@ -171,9 +184,7 @@ namespace Enki.GameWright.Editor
                 }
                 if (GUILayout.Button(new GUIContent("?", "How GameWright works"), EditorStyles.toolbarButton))
                     EditorUtility.DisplayDialog("GameWright",
-                        "Run the GameWright CLI on your GDD:\n  python -m gamewright GDD.md --out <folder> --project <this project>\n\n" +
-                        "Then pick that folder here, review the lint and suggested systems, open each 2D plan, approve it, " +
-                        "and build the blockout.", "OK");
+                        GameWrightUtil.HelpText, "OK");
             }
 
             // Quiet stage line instead of a banner: done stages dim, current stage bold.
@@ -222,7 +233,7 @@ namespace Enki.GameWright.Editor
                         using (new EditorGUI.DisabledScope(approved))
                         {
                             if (GUILayout.Button(C("Approve", "approve", "Mark this 2D plan approved so blockout may use it"),
-                                    EditorStyles.miniButtonMid, GUILayout.Width(Classic ? 84 : 60)))
+                                    EditorStyles.miniButtonRight, GUILayout.Width(Classic ? 84 : 60)))
                             {
                                 var updated = GameWrightUtil.SetPlanApproved(File.ReadAllText(p), true);
                                 if (updated == null)
@@ -232,10 +243,15 @@ namespace Enki.GameWright.Editor
                                 Load();
                             }
                         }
+                    }
+                    // The stage buttons get their own row so the window stays usable at its minimum width.
+                    using (new EditorGUILayout.HorizontalScope())
+                    {
+                        GUILayout.Space(16);
                         using (new EditorGUI.DisabledScope(!approved))
                         {
                             if (GUILayout.Button(C("Blockout", "blockout", "Build grey-box rooms, walls with door openings, corridors and stairs from the approved plan (ProBuilder meshes when ProBuilder is installed)"),
-                                    EditorStyles.miniButtonMid, GUILayout.Width(Classic ? 88 : 64)))
+                                    EditorStyles.miniButtonLeft, GUILayout.Width(Classic ? 88 : 64)))
                                 BlockoutBuilder.Build(p);
                         }
                         using (new EditorGUI.DisabledScope(!File.Exists(BlockoutPreview.DataPath(p))))
@@ -252,16 +268,20 @@ namespace Enki.GameWright.Editor
                         }
                         using (new EditorGUI.DisabledScope(!approved || !File.Exists(WireBuilder.DataPath(p))))
                         {
-                            if (GUILayout.Button(C("Wire", "missions", "Build the mission, triggers, locked doors, spawners, pickups, checkpoints, music zones, SFX map and HUD from <level>.wire.json (python -m gamewright wire)"),
-                                    EditorStyles.miniButtonRight, GUILayout.Width(Classic ? 70 : 46)))
+                            if (GUILayout.Button(C("Wire", "missions", "Place the mission, triggers, locked doors, spawners, pickups, checkpoints, music zones, SFX map, HUD and cutscene hooks from <level>.wire.json (python -m gamewright wire). One undo removes it."),
+                                    EditorStyles.miniButtonMid, GUILayout.Width(Classic ? 70 : 46)))
                                 WireBuilder.Build(p);
+                        }
+                        using (new EditorGUI.DisabledScope(!approved || !File.Exists(ValidateBuilder.DataPath(p))))
+                        {
+                            if (GUILayout.Button(C("Validate", "playtest", "Show <level>.validate.json's findings (python -m gamewright validate), walk its route on the baked NavMesh and place a playtest bot; press Play to watch it run the mission"),
+                                    EditorStyles.miniButtonRight, GUILayout.Width(Classic ? 86 : 62)))
+                                ValidateBuilder.Build(p);
                         }
                     }
                 }
             }
             if (showPublish = Section(showPublish, "Publish (Steam, itch.io, Epic)", "GameWright.ShowPublish")) PublishSection();
-            EditorGUILayout.Space(6);
-            EditorGUILayout.LabelField("Validate is coming in the next stage.", EditorStyles.centeredGreyMiniLabel);
             EditorGUILayout.EndScrollView();
         }
     }

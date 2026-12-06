@@ -19,6 +19,13 @@ namespace Enki.GameWright.Editor.NavigationSupport
         {
             BlockoutBuilder.NavMeshBaker = Bake;
             BlockoutBuilder.NavMeshLinker = Link;
+            WireBuilder.NavExclude = go =>
+            {
+                var m = go.GetComponent<NavMeshModifier>();
+                if (m == null) m = go.AddComponent<NavMeshModifier>();
+                m.ignoreFromBuild = true;
+                m.applyToChildren = true;
+            };
         }
 
         /// <summary>One two-way NavMeshLink per door opening and stair flight, for the agent type the surface was baked with.</summary>

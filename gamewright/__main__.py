@@ -24,6 +24,8 @@ def main(argv=None):
         return dress_main(args[1:])
     if args and args[0] == "wire":
         return wire_main(args[1:])
+    if args and args[0] == "validate":
+        return validate_main(args[1:])
     if args and args[0] == "scale-sheet":
         from . import scale_sheet
         return scale_sheet.main(args[1:])
@@ -182,6 +184,34 @@ def wire_main(args):
             print("{}: wire: {}".format(plan.level, n))
         done += 1
     return 0 if done else 1
+
+
+def validate_main(args):
+    """python -m gamewright validate <out> [--level X]"""
+    from . import validate
+    ap = argparse.ArgumentParser(prog="gamewright validate", description="Stage 7: can the level be completed, and does it fit its budgets?")
+    ap.add_argument("out", help="GameWright output folder (plan, blockout.json, wire.json; dress.json when dressed)")
+    ap.add_argument("--level", default="")
+    a = ap.parse_args(args)
+    spec_path = os.path.join(a.out, "gamespec.json")
+    platforms = validate.platforms_of(GameSpec.load(spec_path).preferences) if os.path.isfile(spec_path) else []
+    done, errors = 0, 0
+    for plan, blockout_path in _approved_levels(a.out, a.level, "Validate"):
+        try:
+            path, v = validate.write(plan, blockout_path, platforms)
+        except FileNotFoundError as e:
+            print("{}: {}".format(plan.level, e))
+            continue
+        s = v["summary"]
+        print("{}: {} - bot completed {}/{} objectives; {} error(s), {} warning(s). Report: {}".format(
+            plan.level, "playable" if v["ok"] else "NOT playable", s["completed"], s["objectives"], s["errors"], s["warnings"],
+            path[:-5] + ".md"))
+        for c in v["checks"]:
+            if c["severity"] != "info":
+                print("  {}: {}".format(c["severity"], c["message"]))
+        errors += s["errors"]
+        done += 1
+    return 0 if done and not errors else 1
 
 
 def template_main(args):

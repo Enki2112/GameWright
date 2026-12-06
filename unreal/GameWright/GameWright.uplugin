@@ -1,34 +1,46 @@
 {
-  "FileVersion": 3,
-  "Version": 1,
-  "VersionName": "0.1.0",
-  "FriendlyName": "GameWright",
-  "Description": "From a game design document to a playable level: approved 2D plans become blockouts; dressing, missions, music zones, UI and validation follow.",
-  "Category": "Editor",
-  "CreatedBy": "Enki2112",
-  "CanContainContent": true,
-  "IsBetaVersion": true,
-  "EngineVersion": "5.8.0",
-  "Modules": [
-    {
-      "Name": "GameWrightRuntime",
-      "Type": "Runtime",
-      "LoadingPhase": "Default"
-    },
-    {
-      "Name": "GameWrightEditor",
-      "Type": "Editor",
-      "LoadingPhase": "PostEngineInit"
-    }
-  ],
-  "Plugins": [
-    {
-      "Name": "PythonScriptPlugin",
-      "Enabled": true
-    },
-    {
-      "Name": "EditorScriptingUtilities",
-      "Enabled": true
-    }
-  ]
+	"FileVersion": 3,
+	"Version": 2,
+	"VersionName": "0.2.0",
+	"FriendlyName": "GameWright",
+	"Description": "From a game design document to a playable level: approved 2D plans become blockouts, then dressing, gameplay wiring (missions, triggers, locks, spawners, music, SFX) and validation with a NavMesh playtest bot.",
+	"Category": "Editor",
+	"CreatedBy": "Enki2112",
+	"CreatedByURL": "https://github.com/Enki2112",
+	"DocsURL": "https://github.com/Enki2112/GameWright#readme",
+	"SupportURL": "https://github.com/Enki2112/GameWright/issues",
+	"CanContainContent": true,
+	"IsBetaVersion": true,
+	"EngineVersion": "5.8.0",
+	"Modules": [
+		{
+			"Name": "GameWrightRuntime",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
+			"Name": "GameWrightEditor",
+			"Type": "Editor",
+			"LoadingPhase": "PostEngineInit",
+			"PlatformAllowList": [
+				"Win64"
+			]
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "PythonScriptPlugin",
+			"Enabled": true,
+			"TargetAllowList": [
+				"Editor"
+			]
+		},
+		{
+			"Name": "EditorScriptingUtilities",
+			"Enabled": true,
+			"TargetAllowList": [
+				"Editor"
+			]
+		}
+	]
 }

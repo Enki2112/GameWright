@@ -47,16 +47,16 @@ namespace Enki.GameWright.Editor
         public static void Build(string planPath)
         {
             var plan = JsonUtility.FromJson<Plan>(File.ReadAllText(planPath));
-            if (plan == null || plan.rooms == null) { Fail("Could not read " + Path.GetFileName(planPath) + "."); return; }
-            if (!plan.approved) { Fail("Approve the 2D plan first."); return; }
+            if (plan == null || plan.rooms == null) { GameWrightUtil.Fail("Could not read " + Path.GetFileName(planPath) + "."); return; }
+            if (!plan.approved) { GameWrightUtil.Fail("Approve the 2D plan first."); return; }
 
             var dataPath = planPath.Substring(0, planPath.Length - ".plan.json".Length) + ".blockout.json";
-            if (!File.Exists(dataPath)) { Fail("No " + Path.GetFileName(dataPath) + " next to the plan. Run the GameWright CLI to generate it."); return; }
+            if (!File.Exists(dataPath)) { GameWrightUtil.Fail("No " + Path.GetFileName(dataPath) + " next to the plan. Run the GameWright CLI to generate it."); return; }
             var data = JsonUtility.FromJson<Blockout>(File.ReadAllText(dataPath));
-            if (data == null || data.parts == null) { Fail("Could not read " + Path.GetFileName(dataPath) + "."); return; }
+            if (data == null || data.parts == null) { GameWrightUtil.Fail("Could not read " + Path.GetFileName(dataPath) + "."); return; }
             if (data.signature != Signature(plan))
             {
-                Fail(Path.GetFileName(dataPath) + " was made from a different version of this plan (rooms or door/corridor widths changed). " +
+                GameWrightUtil.Fail(Path.GetFileName(dataPath) + " was made from a different version of this plan (rooms or door/corridor widths changed). " +
                      "Run the GameWright CLI again so the blockout matches what you approved.");
                 return;
             }
@@ -189,7 +189,7 @@ namespace Enki.GameWright.Editor
         static Vector3 ToUnity(float[] v) => new Vector3(v[0], v[2], -v[1]);
         static Vector3 ToUnitySize(float[] v) => new Vector3(v[0], v[2], v[1]);
 
-        internal static Material Mat(string name, Color c) => new Material(Shader.Find(GameWrightUtil.LitShader())) { color = c, name = name };
+        internal static Material Mat(string name, Color c) => GameWrightUtil.MakeMaterial(name, c);
 
         static GameObject CubeBox(string name, Vector3 size, Material m)
         {
@@ -199,7 +199,5 @@ namespace Enki.GameWright.Editor
             b.GetComponent<Renderer>().sharedMaterial = m;
             return b;
         }
-
-        static void Fail(string message) => EditorUtility.DisplayDialog("GameWright", message, "OK");
     }
 }

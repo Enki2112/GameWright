@@ -20,14 +20,14 @@ namespace Enki.GameWright.Editor
         public static void Open(string planPath)
         {
             var dataPath = DataPath(planPath);
-            if (!File.Exists(dataPath)) { Fail("No " + Path.GetFileName(dataPath) + " next to the plan. Run the GameWright CLI to generate it."); return; }
+            if (!File.Exists(dataPath)) { GameWrightUtil.Fail("No " + Path.GetFileName(dataPath) + " next to the plan. Run the GameWright CLI to generate it."); return; }
             var viewer = ViewerPath();
-            if (viewer == null) { Fail("The Blockout Preview page is missing from the GameWright package (Editor/Preview/blockout_viewer.html). Run `python web/build.py`."); return; }
+            if (viewer == null) { GameWrightUtil.Fail("The Blockout Preview page is missing from the GameWright package (Editor/Preview/blockout_viewer.html). Run `python web/build.py`."); return; }
 
             var html = File.ReadAllText(viewer);
             var name = Path.GetFileName(dataPath).Replace(".blockout.json", "") + " (your blockout.json)";
             var page = Fill(html, name, File.ReadAllText(dataPath));
-            if (page == null) { Fail("This copy of the Blockout Preview is too old to open your own file. Run `python web/build.py`."); return; }
+            if (page == null) { GameWrightUtil.Fail("This copy of the Blockout Preview is too old to open your own file. Run `python web/build.py`."); return; }
 
             var outDir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Temp", "GameWright");
             Directory.CreateDirectory(outDir);
@@ -55,7 +55,5 @@ namespace Enki.GameWright.Editor
             var p = Path.Combine(pkg.resolvedPath, "Editor", "Preview", "blockout_viewer.html");
             return File.Exists(p) ? p : null;
         }
-
-        static void Fail(string msg) => EditorUtility.DisplayDialog("GameWright", msg, "OK");
     }
 }

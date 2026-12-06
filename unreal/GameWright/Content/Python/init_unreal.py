@@ -27,6 +27,17 @@ def _menu():
     e.set_string_command(unreal.ToolMenuStringCommandType.PYTHON, "", "import gamewright_preview as g; g.preview()")
     tools.add_menu_entry("GameWright", e)
     for name, label, tip, cmd in (
+            ("GameWrightDress", "GameWright: Dress approved plans",
+             "Place the tagged assets from each <level>.dress.json (python -m gamewright dress <out> --catalog ...)",
+             "import gamewright_stages as s; s.run('dress')"),
+            ("GameWrightWire", "GameWright: Wire approved plans",
+             "Place the mission, triggers, locked doors, spawners, pickups, checkpoints, music zones, SFX map and cutscene "
+             "hooks from each <level>.wire.json (python -m gamewright wire <out>)",
+             "import gamewright_stages as s; s.run('wire')"),
+            ("GameWrightValidate", "GameWright: Validate approved plans",
+             "Show each <level>.validate.json's findings, check its route on the NavMesh and place the playtest bot "
+             "(python -m gamewright validate <out>); Play in Editor to run it",
+             "import gamewright_stages as s; s.run('validate')"),
             ("GameWrightPublishConfig", "GameWright: Publish › Create publish.json",
              "Write <Project>/publish.json to fill in with your Steam, itch.io and Epic ids",
              "import gamewright_publish as p; p.create_config()"),

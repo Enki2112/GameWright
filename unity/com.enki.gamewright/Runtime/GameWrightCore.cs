@@ -132,7 +132,30 @@ namespace Enki.GameWright
 
         void OnEnable() { Active = this; GameWrightEvents.Raised += OnEvent; }
         void OnDisable() { GameWrightEvents.Raised -= OnEvent; if (Active == this) Active = null; }
-        void Start() { if (Current != null) GameWrightEvents.Raise("objective." + Current.id + ".start"); }
+        void Start() { StartCurrent(); }
+
+        void StartCurrent()
+        {
+            if (Current == null) return;
+            GameWrightEvents.Raise("objective." + Current.id + ".start");
+            CatchUp();
+        }
+
+        /// <summary>Completes a new objective at once when the player has already done it: holds the items it asks for
+        /// (picked up early), or stands in its room. Without this, both would soft-lock the mission.</summary>
+        void CatchUp()
+        {
+            var o = Current;
+            if (o == null || complete) return;
+            int need = Mathf.Max(1, o.count);
+            if (o.kind == "collect" && !string.IsNullOrEmpty(o.item))
+            {
+                int have = Mathf.Min(GameWrightInventory.Count(o.item), need);
+                if (have > o.progress && Report(o.id, have - o.progress) && have >= need) return;
+            }
+            foreach (var t in FindObjectsByType<GameWrightTrigger>(FindObjectsSortMode.None))
+                if (t.objectiveId == o.id && t.playerInside && (t.type == "room" || t.type == "exit")) { Report(o.id); return; }
+        }
 
         void OnEvent(string e) { if (autosaveOn.Contains(e)) GameWrightSave.Save(e); }
 
@@ -152,7 +175,7 @@ namespace Enki.GameWright
                 GameWrightEvents.Raise("mission." + missionId + ".complete");
                 GameWrightEvents.Raise("mission.complete");
             }
-            else GameWrightEvents.Raise("objective." + Current.id + ".start");
+            else StartCurrent();
             return true;
         }
 

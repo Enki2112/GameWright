@@ -34,7 +34,7 @@ public:
 			return SNew(SDockTab).TabRole(ETabRole::NomadTab) [ SNew(SGameWrightPanel) ];
 		}))
 		.SetDisplayName(LOCTEXT("PanelTab", "GameWright"))
-		.SetTooltipText(LOCTEXT("PanelTabTip", "GDD lint, systems, 2D plans: approve, build the blockout, preview; publish"))
+		.SetTooltipText(LOCTEXT("PanelTabTip", "GDD lint, systems, 2D plans: approve, blockout, preview, dress, wire, validate with a playtest bot; publish"))
 		.SetIcon(FSlateIcon(Style->GetStyleSetName(), "GameWright.Tab"))
 		.SetGroup(Group);
 		FGlobalTabmanager::Get()->RegisterNomadTabSpawner(RoomKitTab, FOnSpawnTab::CreateLambda([](const FSpawnTabArgs&)
@@ -83,7 +83,7 @@ private:
 		UToolMenu* Tools = UToolMenus::Get()->ExtendMenu("LevelEditor.MainMenu.Tools");
 		FToolMenuSection& Section = Tools->FindOrAddSection("GameWright", LOCTEXT("Section", "GameWright"));
 		Section.AddMenuEntry("GameWrightOpenPanel", LOCTEXT("OpenPanel", "GameWright window"),
-			LOCTEXT("OpenPanelTip", "Lint, systems and 2D plans: approve, build the blockout, preview; publish"),
+			LOCTEXT("OpenPanelTip", "Lint, systems and 2D plans: approve, blockout, preview, dress, wire, validate; publish"),
 			FSlateIcon(Style->GetStyleSetName(), "GameWright.Tab"),
 			FUIAction(FExecuteAction::CreateLambda([] { FGlobalTabmanager::Get()->TryInvokeTab(PanelTab); })));
 		Section.AddMenuEntry("GameWrightOpenRoomKit", LOCTEXT("OpenRoomKit", "GameWright Room Kit"),

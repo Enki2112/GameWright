@@ -26,13 +26,13 @@ namespace Enki.GameWright.Editor
         public static void Build(string planPath)
         {
             var path = DataPath(planPath);
-            if (!File.Exists(path)) { Fail("No " + Path.GetFileName(path) + ". Run: python -m gamewright dress <out> --catalog <dress_catalog.json>"); return; }
+            if (!File.Exists(path)) { GameWrightUtil.Fail("No " + Path.GetFileName(path) + ". Run: python -m gamewright dress <out> --catalog <dress_catalog.json>"); return; }
             var text = File.ReadAllText(path);
             var data = JsonUtility.FromJson<Dress>(text);
-            if (data == null || data.instances == null) { Fail("Could not read " + Path.GetFileName(path) + "."); return; }
+            if (data == null || data.instances == null) { GameWrightUtil.Fail("Could not read " + Path.GetFileName(path) + "."); return; }
             var names = ReadNames(text);
             var root = GameObject.Find("Blockout_" + data.level);
-            if (root == null) { Fail("Build the blockout for " + data.level + " first (Blockout button)."); return; }
+            if (root == null) { GameWrightUtil.Fail("Build the blockout for " + data.level + " first (Blockout button)."); return; }
             Debug.Log("[GameWright] Dress: " + Build(root, data, names));
         }
 
@@ -56,9 +56,15 @@ namespace Enki.GameWright.Editor
         public static string Build(GameObject root, Dress data, IDictionary<string, string> names)
         {
             string Room(string id) => names != null && names.TryGetValue(id, out var n) ? n : id;
+            // One undo step puts everything back: the assets go and the hidden boxes show again.
+            Undo.IncrementCurrentGroup();
+            int undoGroup = Undo.GetCurrentGroup();
+            Undo.SetCurrentGroupName("GameWright Dress");
             var old = root.transform.Find("Dress");
             if (old != null) Undo.DestroyObjectImmediate(old.gameObject);
-            foreach (var r in root.GetComponentsInChildren<Renderer>(true)) r.enabled = true;   // a re-run starts from the boxes
+            var boxes = root.GetComponentsInChildren<Renderer>(true);
+            Undo.RecordObjects(boxes, "GameWright Dress");
+            foreach (var r in boxes) r.enabled = true;   // a re-run starts from the boxes
 
             var dressRoot = new GameObject("Dress").transform;
             dressRoot.SetParent(root.transform, false);
@@ -95,6 +101,8 @@ namespace Enki.GameWright.Editor
                 hidden++;
             }
             Undo.RegisterCreatedObjectUndo(dressRoot.gameObject, "GameWright Dress");
+            Undo.CollapseUndoOperations(undoGroup);
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(root.scene);
             if (missing.Count > 0)
                 Debug.LogWarning("[GameWright] Dress: not found in the project, so those boxes stay: " + string.Join(", ", missing));
             if (data.kept != null && data.kept.Length > 0)
@@ -161,7 +169,5 @@ namespace Enki.GameWright.Editor
             }
             return any;
         }
-
-        static void Fail(string message) => EditorUtility.DisplayDialog("GameWright", message, "OK");
     }
 }
