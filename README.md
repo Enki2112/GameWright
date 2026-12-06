@@ -59,6 +59,8 @@ Video guide (2 min 42 s, narrated): [Props with real sizes](https://claude.ai/ar
   and a lineup of every prop. See `.claude/skills/gamewright-props`.
 
 ## Dress (stage 5)
+Video guide (2 min 20 s, narrated): [Dress, Wire and Validate](https://claude.ai/artifact/JQDCtFD682LGXQfcmPKyHb).
+
 List your kit in a `dress_catalog.json` (or give TrimForge Bridge manifests a `"gamewright": {"role": ...}`):
 ```json
 {"assets": [

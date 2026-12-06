@@ -358,9 +358,9 @@ function showRoute() {
 function playRoute(speed) {
   if (!route) return;
   bot.s = 0; bot.done = 0; bot.held = new Set(); bot.playing = true; if (speed) bot.speed = speed;
-  gems.forEach(g => g.visible = true); locks.forEach(k => { k.parts.forEach(o => o.visible = true); k.mark.cls = "lock"; });
+  gems.forEach(g => g.visible = true); locks.forEach(k => { k.parts.forEach(o => o.visible = true); k.mark.cls = "lock"; if (k.mark.text0) k.mark.text = k.mark.text0; });
   marks.forEach(m => { if (m.cls === "obj done") m.cls = "obj"; });
-  showRoute();
+  showRoute(); refreshMarks();
 }
 function stepBot(dt) {
   if (!bot || !bot.playing) return;
@@ -375,7 +375,7 @@ function stepBot(dt) {
     const r = route.stops[bot.done].r;
     gems.forEach(g => { if ((r.targets || []).includes(g.userData.id)) { g.visible = false; bot.held.add(g.userData.item); } });
     marks.forEach(m => { if (m.objective === r.objective) m.cls = "obj done"; });
-    locks.forEach(lk => { if (bot.held.has(lk.l.key)) { lk.parts.forEach(o => o.visible = false); lk.mark.cls = "lock open"; lk.mark.text = "Unlocked"; } });
+    locks.forEach(lk => { if (bot.held.has(lk.l.key)) { lk.parts.forEach(o => o.visible = false); lk.mark.cls = "lock open"; lk.mark.text0 = lk.mark.text0 || lk.mark.text; lk.mark.text = "Unlocked"; } });
     bot.done++; showRoute(); refreshMarks();
   }
   if (bot.s >= route.total) { bot.playing = false; showRoute(); }

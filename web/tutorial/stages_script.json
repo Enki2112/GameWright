@@ -1,0 +1,14 @@
+[
+ {"id": "s01_intro", "text": "After the blockout come three more stages: Dress, Wire and Validate. Each one writes a file next to the level's plan, and the preview draws them on the same blockout that Unity and Unreal build."},
+ {"id": "s02_dress", "text": "Dress swaps blockout boxes for your own assets. It only uses assets you've tagged with a role, like wall, floor or full cover, from a catalog or from TrimForge Bridge manifests. Nothing is guessed: a box with no tagged asset stays a box, and the report lists it."},
+ {"id": "s03_mission", "text": "Wire turns the design document's mission into gameplay. This is the Research Station's mission, Restore Power: four objectives, in order."},
+ {"id": "s04_triggers", "text": "Each objective gets a trigger: a room to reach, a pickup to take, something to interact with, or the exit. Station guards get spawners in the lobby and the server hall."},
+ {"id": "s05_locks", "text": "Both doors into the Server Hall are locked, and each lock is labelled with the key that opens it: the security keycard, from objective one."},
+ {"id": "s06_more", "text": "Wire also adds a checkpoint at the start, an autosave after each objective, music by room mood, a sound effects map, objective text for the HUD, and a hook for the Power Restored cutscene."},
+ {"id": "s07_validate", "text": "Validate plays the mission on the room graph before anyone presses Play. Keys must come before their locks, every objective must be reachable, nothing may soft-lock the player, and every door must be wide enough for the character."},
+ {"id": "s08_verdict", "text": "This level passes: four of four objectives, no errors, and well inside the PC budget for lights, shadow casting lights and spawned enemies."},
+ {"id": "s09_route", "text": "The green line is the route the playtest bot will take. Press Play route to watch it. First it collects the keycard in the Security Office, and both locks open."},
+ {"id": "s10_route2", "text": "Then it reaches the Server Hall, activates the generator, and climbs the switchback stairs to the roof."},
+ {"id": "s11_engines", "text": "In Unity or Unreal, the Validate button checks every leg of this route on the real NavMesh, and places a playtest bot at the start. Press Play, and the bot runs the mission itself, then writes a playtest report. In Unreal it finished this level, all four objectives, in twenty-nine seconds."},
+ {"id": "s12_outro", "text": "Dress, Wire and Validate: a level you can play, and prove, from one approved plan."}
+]
