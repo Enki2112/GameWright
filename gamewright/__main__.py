@@ -22,6 +22,8 @@ def main(argv=None):
         return template_main(args[1:])
     if args and args[0] == "dress":
         return dress_main(args[1:])
+    if args and args[0] == "wire":
+        return wire_main(args[1:])
     if args and args[0] == "scale-sheet":
         from . import scale_sheet
         return scale_sheet.main(args[1:])
@@ -137,6 +139,47 @@ def dress_main(args):
         roles = ", ".join("{} {}/{}".format(r, s["dressed"], s["dressed"] + s["kept"]) for r, s in sorted(d["report"]["roles"].items()))
         print("{}: {} asset instances ({}); {} part(s) kept as blockout. Report: {}".format(
             plan.level, len(d["instances"]), roles or "nothing tagged", len(d["kept"]), path[:-5] + ".md"))
+        done += 1
+    return 0 if done else 1
+
+
+def _approved_levels(out, level, what):
+    """(plan, blockout path) for each approved level in an output folder that has blockout data."""
+    import glob
+    from . import layout2d
+    for plan_path in sorted(glob.glob(os.path.join(out, "*.plan.json"))):
+        plan = layout2d.Plan.load(plan_path)
+        if level and plan.level != level:
+            continue
+        blockout_path = plan_path[: -len(".plan.json")] + ".blockout.json"
+        if not plan.approved:
+            print("{}: plan not approved; approve it (and build the blockout) before {}.".format(plan.level, what))
+        elif not os.path.isfile(blockout_path):
+            print("{}: no {} yet; run the GameWright CLI first.".format(plan.level, os.path.basename(blockout_path)))
+        else:
+            yield plan, blockout_path
+
+
+def wire_main(args):
+    """python -m gamewright wire <out> [--level X]"""
+    from . import wire
+    ap = argparse.ArgumentParser(prog="gamewright wire", description="Stage 6: missions, triggers, spawners, music, SFX, UI, saves.")
+    ap.add_argument("out", help="GameWright output folder (gamespec.json, <level>.plan.json, <level>.blockout.json)")
+    ap.add_argument("--level", default="")
+    a = ap.parse_args(args)
+    spec_path = os.path.join(a.out, "gamespec.json")
+    if not os.path.isfile(spec_path):
+        print("No gamespec.json in {}; run the GameWright CLI first.".format(a.out))
+        return 1
+    spec = GameSpec.load(spec_path)
+    done = 0
+    for plan, blockout_path in _approved_levels(a.out, a.level, "Wire"):
+        path, w = wire.write(spec, plan, blockout_path)
+        print("{}: {} mission(s), {} trigger(s), {} lock(s), {} spawner(s), {} pickup(s), {} checkpoint(s), {} music zone(s) -> {}".format(
+            plan.level, len(w["missions"]), len(w["triggers"]), len(w["locks"]), len(w["spawners"]), len(w["pickups"]),
+            len(w["checkpoints"]), len(w["music"]), path))
+        for n in w["notes"]:
+            print("{}: wire: {}".format(plan.level, n))
         done += 1
     return 0 if done else 1
 

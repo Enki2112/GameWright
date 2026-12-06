@@ -61,7 +61,7 @@ def test_unity_package_compiles_and_room_kit_geometry_holds(tmp_path):
     pb = os.environ.get("GAMEWRIGHT_PROBUILDER_DLL")
     srcs = glob.glob(os.path.join(PKG, "**", "*.cs"), recursive=True)
     args = ["-target:library", "-nostdlib", "-nologo", "-langversion:9", "-nowarn:1701,1702,0649",
-            '-out:"%s"' % (tmp_path / "gw.dll")]
+            '-out:"%s"' % (tmp_path / "gw.dll"), "-define:ENABLE_LEGACY_INPUT_MANAGER"]
     if pb and os.path.isfile(pb):
         args.append("-define:GAMEWRIGHT_PROBUILDER")
         refs = refs + [pb]

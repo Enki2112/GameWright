@@ -220,6 +220,7 @@ TSharedRef<SWidget> SGameWrightPanel::MakePlanRow(const FString& PlanPath)
 	const bool bHasBlockout = FPaths::FileExists(Sibling(PlanPath, TEXT(".blockout.json")));
 	const bool bHasSvg = FPaths::FileExists(Sibling(PlanPath, TEXT(".plan.svg")));
 	const bool bHasDress = FPaths::FileExists(Sibling(PlanPath, TEXT(".dress.json")));
+	const bool bHasWire = FPaths::FileExists(Sibling(PlanPath, TEXT(".wire.json")));
 	return SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 		[
@@ -272,6 +273,17 @@ TSharedRef<SWidget> SGameWrightPanel::MakePlanRow(const FString& PlanPath)
 			.OnClicked_Lambda([PlanPath]
 			{
 				GameWrightPython::Run(TEXT("import gamewright_dress as g; g.build(") + GameWrightPython::Literal(PlanPath) + TEXT(")"));
+				return FReply::Handled();
+			})
+		]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(1, 0)
+		[
+			SNew(SButton).Text(LOCTEXT("Wire", "Wire")).IsEnabled(bApproved && bHasWire)
+			.ToolTipText(LOCTEXT("WireTip", "Place the mission, triggers, locked doors, spawners, pickups, checkpoints, music zones, "
+				"SFX map and cutscene hooks from <level>.wire.json (python -m gamewright wire). One undo removes it."))
+			.OnClicked_Lambda([PlanPath]
+			{
+				GameWrightPython::Run(TEXT("import gamewright_wire as g; g.build(") + GameWrightPython::Literal(PlanPath) + TEXT(")"));
 				return FReply::Handled();
 			})
 		];

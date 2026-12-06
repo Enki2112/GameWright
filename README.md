@@ -17,7 +17,8 @@ Companion to [TrimForge](https://github.com/Enki2112/TrimForge), which prepares 
 | Unreal plugin `GameWright`: GameWright window and Room Kit tabs (C++ Slate), Tools > GameWright menu; blockout from approved plans (rooms, door openings, corridors, stairs, props, NavMesh, lights, VFX from `<level>.blockout.json`), post-process and audio volumes, Room Kit pieces, 3D preview, publish | Compiles against UE 5.8 (BuildPlugin); blockout (with post-process and audio volumes), Room Kit and preview run in a headless UE 5.8 editor; **tabs not yet looked at in the editor UI** |
 | Asset import from TrimForge | Lives in TrimForge as **TrimForge Bridge** (`engine/` in the TrimForge repo); GameWright reads its data when present |
 | Dress: role-tagged catalog (`dress_catalog.json` or TrimForge manifests), modular wall/floor tiling, prop swaps, clutter scatter, report; Unity and Unreal builders | Built, tested (pytest); Unreal Dress runs in a headless UE 5.8 editor; Unity compiles (csc) |
-| Wire, Validate stages | Spec only (docs/SPEC.md) |
+| Wire: missions (ordered objectives), triggers, locked doors with keys, spawners, pickups, checkpoints and autosave, music zones with crossfades, SFX bound to events, HUD, cutscene hooks; GameWright runtime components (Unity) and `GameWrightRuntime` module (Unreal) | Built, tested (pytest); Unreal Wire runs in a headless UE 5.8 editor (mission completes in order); Unity compiles (csc) |
+| Validate stage | Spec only (docs/SPEC.md) |
 
 ## Try it
 ```
@@ -73,6 +74,17 @@ Roles: `wall`, `floor`, `lintel` (falls back to `wall`), `stair`, `prop:<prop id
 is fitted to its box, so pivots do not matter. At yaw 0 an asset faces plan north (Unity +Z); set `yaw_offset` for
 assets authored another way. Anything without a tagged asset keeps its blockout box and is listed in the report.
 Replaced boxes stop rendering but keep collision, so NavMesh and gameplay still work.
+
+## Wire (stage 6)
+`python -m gamewright wire <out> [--level id]` reads the approved plan, blockout and GDD and writes `<level>.wire.json`:
+the mission's objectives in order, a trigger for each (enter a room, reach the exit, pick up, interact, talk, defeat),
+locked doors for key items whose notes say "opens X", spawners from the enemies placed in the GDD (`[[Room]] x2`),
+pickups, checkpoints (start, `checkpoint` tag, autosave after each objective), music zones from room moods, SFX bound
+to events, the HUD screens and cutscene hooks. Anything the GDD does not say is listed under `notes`, not invented.
+The **Wire** button (Unity window, Unreal GameWright tab) places GameWright's own runtime pieces, which need no
+controller or AI plugin: the player is any player-controlled pawn (or a GameObject tagged `Player`). Use your own
+assets by name: `Audio/music_<zone>` and `sfx_<id>` clips, and a prefab or Blueprint named after the actor id
+(`station_guard` or `BP_StationGuard`); otherwise placeholders are used and listed.
 
 ## Web plan editor
 `web/gamewright_planner.html` runs the GDD reader, lint, systems pick and 2D planner in the browser (a JS port of

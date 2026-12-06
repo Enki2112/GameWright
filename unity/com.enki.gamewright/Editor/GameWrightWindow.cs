@@ -247,15 +247,21 @@ namespace Enki.GameWright.Editor
                         using (new EditorGUI.DisabledScope(!approved || !File.Exists(DressBuilder.DataPath(p))))
                         {
                             if (GUILayout.Button(C("Dress", "dress", "Place the tagged assets from <level>.dress.json (python -m gamewright dress) over the blockout; boxes with no asset stay"),
-                                    EditorStyles.miniButtonRight, GUILayout.Width(Classic ? 76 : 52)))
+                                    EditorStyles.miniButtonMid, GUILayout.Width(Classic ? 76 : 52)))
                                 DressBuilder.Build(p);
+                        }
+                        using (new EditorGUI.DisabledScope(!approved || !File.Exists(WireBuilder.DataPath(p))))
+                        {
+                            if (GUILayout.Button(C("Wire", "missions", "Build the mission, triggers, locked doors, spawners, pickups, checkpoints, music zones, SFX map and HUD from <level>.wire.json (python -m gamewright wire)"),
+                                    EditorStyles.miniButtonRight, GUILayout.Width(Classic ? 70 : 46)))
+                                WireBuilder.Build(p);
                         }
                     }
                 }
             }
             if (showPublish = Section(showPublish, "Publish (Steam, itch.io, Epic)", "GameWright.ShowPublish")) PublishSection();
             EditorGUILayout.Space(6);
-            EditorGUILayout.LabelField("Wire and Validate are coming in the next stages.", EditorStyles.centeredGreyMiniLabel);
+            EditorGUILayout.LabelField("Validate is coming in the next stage.", EditorStyles.centeredGreyMiniLabel);
             EditorGUILayout.EndScrollView();
         }
     }
