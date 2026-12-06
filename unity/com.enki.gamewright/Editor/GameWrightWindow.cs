@@ -241,15 +241,21 @@ namespace Enki.GameWright.Editor
                         using (new EditorGUI.DisabledScope(!File.Exists(BlockoutPreview.DataPath(p))))
                         {
                             if (GUILayout.Button(C("Preview", "preview", "Look at this level's blockout.json in 3D in your browser (walls, doors, stairs, NavMesh links, lights, VFX). Changes nothing in the scene."),
-                                    EditorStyles.miniButtonRight, GUILayout.Width(Classic ? 84 : 60)))
+                                    EditorStyles.miniButtonMid, GUILayout.Width(Classic ? 84 : 60)))
                                 BlockoutPreview.Open(p);
+                        }
+                        using (new EditorGUI.DisabledScope(!approved || !File.Exists(DressBuilder.DataPath(p))))
+                        {
+                            if (GUILayout.Button(C("Dress", "dress", "Place the tagged assets from <level>.dress.json (python -m gamewright dress) over the blockout; boxes with no asset stay"),
+                                    EditorStyles.miniButtonRight, GUILayout.Width(Classic ? 76 : 52)))
+                                DressBuilder.Build(p);
                         }
                     }
                 }
             }
             if (showPublish = Section(showPublish, "Publish (Steam, itch.io, Epic)", "GameWright.ShowPublish")) PublishSection();
             EditorGUILayout.Space(6);
-            EditorGUILayout.LabelField("Dress, Wire and Validate are coming in the next stages.", EditorStyles.centeredGreyMiniLabel);
+            EditorGUILayout.LabelField("Wire and Validate are coming in the next stages.", EditorStyles.centeredGreyMiniLabel);
             EditorGUILayout.EndScrollView();
         }
     }

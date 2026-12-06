@@ -219,6 +219,7 @@ TSharedRef<SWidget> SGameWrightPanel::MakePlanRow(const FString& PlanPath)
 	const bool bApproved = Approved.FindRef(PlanPath);
 	const bool bHasBlockout = FPaths::FileExists(Sibling(PlanPath, TEXT(".blockout.json")));
 	const bool bHasSvg = FPaths::FileExists(Sibling(PlanPath, TEXT(".plan.svg")));
+	const bool bHasDress = FPaths::FileExists(Sibling(PlanPath, TEXT(".dress.json")));
 	return SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 		[
@@ -260,6 +261,17 @@ TSharedRef<SWidget> SGameWrightPanel::MakePlanRow(const FString& PlanPath)
 			.OnClicked_Lambda([PlanPath]
 			{
 				GameWrightPython::Run(TEXT("import gamewright_preview as g; g.preview(plan=") + GameWrightPython::Literal(PlanPath) + TEXT(")"));
+				return FReply::Handled();
+			})
+		]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(1, 0)
+		[
+			SNew(SButton).Text(LOCTEXT("Dress", "Dress")).IsEnabled(bApproved && bHasDress)
+			.ToolTipText(LOCTEXT("DressTip", "Place the tagged assets from <level>.dress.json (python -m gamewright dress) over the "
+				"blockout; boxes with no asset stay. One undo removes it."))
+			.OnClicked_Lambda([PlanPath]
+			{
+				GameWrightPython::Run(TEXT("import gamewright_dress as g; g.build(") + GameWrightPython::Literal(PlanPath) + TEXT(")"));
 				return FReply::Handled();
 			})
 		];

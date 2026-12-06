@@ -16,7 +16,8 @@ Companion to [TrimForge](https://github.com/Enki2112/TrimForge), which prepares 
 | Unity package `com.enki.gamewright`: GameWright window (lint, systems, plans, approve), blockout with door openings, corridors, straight/switchback stairs, NavMesh bake + links + reachability, mood lighting, per-room post-process grades, reverb/ambience zones and VFX (ProBuilder meshes and AI Navigation when installed), `GameWrightRoom` markers | Compiles against Unity 6000.6 + ProBuilder (csc); **not yet run in the editor** |
 | Unreal plugin `GameWright`: GameWright window and Room Kit tabs (C++ Slate), Tools > GameWright menu; blockout from approved plans (rooms, door openings, corridors, stairs, props, NavMesh, lights, VFX from `<level>.blockout.json`), post-process and audio volumes, Room Kit pieces, 3D preview, publish | Compiles against UE 5.8 (BuildPlugin); blockout (with post-process and audio volumes), Room Kit and preview run in a headless UE 5.8 editor; **tabs not yet looked at in the editor UI** |
 | Asset import from TrimForge | Lives in TrimForge as **TrimForge Bridge** (`engine/` in the TrimForge repo); GameWright reads its data when present |
-| Dress, Wire, Validate stages | Spec only (docs/SPEC.md) |
+| Dress: role-tagged catalog (`dress_catalog.json` or TrimForge manifests), modular wall/floor tiling, prop swaps, clutter scatter, report; Unity and Unreal builders | Built, tested (pytest); Unreal Dress runs in a headless UE 5.8 editor; Unity compiles (csc) |
+| Wire, Validate stages | Spec only (docs/SPEC.md) |
 
 ## Try it
 ```
@@ -55,6 +56,23 @@ Video guide (2 min 42 s, narrated): [Props with real sizes](https://claude.ai/ar
 - `python -m gamewright scale-sheet <out>/props` draws a scale sheet per prop (front, side and top at true scale next
   to a 1.72 m figure, the door, step and cover heights, with the concept beside it), the concept with a size strip,
   and a lineup of every prop. See `.claude/skills/gamewright-props`.
+
+## Dress (stage 5)
+List your kit in a `dress_catalog.json` (or give TrimForge Bridge manifests a `"gamewright": {"role": ...}`):
+```json
+{"assets": [
+  {"id": "SM_Wall_2m", "role": "wall", "size": [2, 0.2, 3], "unity": "Assets/Kit/SM_Wall_2m.prefab", "unreal": "/Game/Kit/SM_Wall_2m"},
+  {"id": "SM_Floor_2m", "role": "floor", "size": [2, 2, 0.2]},
+  {"id": "SM_Crate", "role": "prop:supply_crate"},
+  {"id": "SM_Bucket", "role": "clutter", "size": [0.4, 0.4, 0.5], "kinds": ["room"]}],
+ "clutter": {"per_m2": 0.04, "max_per_room": 8}}
+```
+Roles: `wall`, `floor`, `lintel` (falls back to `wall`), `stair`, `prop:<prop id>`, `clutter`. Then
+`python -m gamewright dress <out> --catalog <dress_catalog.json | folder>` writes `<level>.dress.json` and a
+`<level>.dress.md` report, and the **Dress** button (Unity window, Unreal GameWright tab) places the assets. Each asset
+is fitted to its box, so pivots do not matter. At yaw 0 an asset faces plan north (Unity +Z); set `yaw_offset` for
+assets authored another way. Anything without a tagged asset keeps its blockout box and is listed in the report.
+Replaced boxes stop rendering but keep collision, so NavMesh and gameplay still work.
 
 ## Web plan editor
 `web/gamewright_planner.html` runs the GDD reader, lint, systems pick and 2D planner in the browser (a JS port of

@@ -20,6 +20,8 @@ def main(argv=None):
         return publish.main(args[1:])
     if args and args[0] == "template":
         return template_main(args[1:])
+    if args and args[0] == "dress":
+        return dress_main(args[1:])
     if args and args[0] == "scale-sheet":
         from . import scale_sheet
         return scale_sheet.main(args[1:])
@@ -108,6 +110,35 @@ def main(argv=None):
     print("{}: {} level(s), {} mission(s); lint: {}".format(spec.title, len(spec.levels), len(spec.missions),
                                                            gdd_lint.summary(spec.flags)))
     return 0
+
+
+def dress_main(args):
+    """python -m gamewright dress <out> --catalog <dress_catalog.json | folder> [--level X]"""
+    import glob
+    from . import dress, layout2d
+    ap = argparse.ArgumentParser(prog="gamewright dress", description="Stage 5: swap blockout boxes for tagged assets.")
+    ap.add_argument("out", help="GameWright output folder (with <level>.plan.json and <level>.blockout.json)")
+    ap.add_argument("--catalog", required=True, help="dress_catalog.json, or a folder with one and/or TrimForge manifests")
+    ap.add_argument("--level", default="", help="only this level id")
+    a = ap.parse_args(args)
+    done = 0
+    for plan_path in sorted(glob.glob(os.path.join(a.out, "*.plan.json"))):
+        plan = layout2d.Plan.load(plan_path)
+        if a.level and plan.level != a.level:
+            continue
+        blockout_path = plan_path[: -len(".plan.json")] + ".blockout.json"
+        if not plan.approved:
+            print("{}: plan not approved; approve it (and build the blockout) before Dress.".format(plan.level))
+            continue
+        if not os.path.isfile(blockout_path):
+            print("{}: no {} yet; run the GameWright CLI first.".format(plan.level, os.path.basename(blockout_path)))
+            continue
+        path, d = dress.write(plan, blockout_path, a.catalog)
+        roles = ", ".join("{} {}/{}".format(r, s["dressed"], s["dressed"] + s["kept"]) for r, s in sorted(d["report"]["roles"].items()))
+        print("{}: {} asset instances ({}); {} part(s) kept as blockout. Report: {}".format(
+            plan.level, len(d["instances"]), roles or "nothing tagged", len(d["kept"]), path[:-5] + ".md"))
+        done += 1
+    return 0 if done else 1
 
 
 def template_main(args):
