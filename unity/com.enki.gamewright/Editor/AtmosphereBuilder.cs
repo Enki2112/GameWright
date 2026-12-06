@@ -17,7 +17,11 @@ namespace Enki.GameWright.Editor
         [Serializable] public class Sun { public float pitch, yaw, intensity; public float[] color; }
         [Serializable] public class Ambient { public float[] color; public string mood; }
         [Serializable] public class Vfx { public string name, kind, room, why; public float[] position, size; }
-        [Serializable] public class Atmosphere { public LightSpec[] lights; public Sun sun; public Ambient ambient; public Vfx[] vfx; }
+        [Serializable] public class Grade { public float exposure, saturation = 1, contrast = 1, vignette, bloom, grain, fog = 1; public float[] tint; public string mood; }
+        [Serializable] public class PostVolume { public string name, room, mood; public float[] center, size; public float blend; public Grade settings; }
+        [Serializable] public class Post { public Grade @global; public PostVolume[] volumes; }
+        [Serializable] public class AudioZone { public string name, room, reverb, why, ambience, music; public float[] center, size; }
+        [Serializable] public class Atmosphere { public LightSpec[] lights; public Sun sun; public Ambient ambient; public Vfx[] vfx; public Post post; public AudioZone[] audio; }
 
         static Vector3 ToUnity(float[] v) => new Vector3(v[0], v[2], -v[1]);
         static Vector3 ToUnitySize(float[] v) => new Vector3(v[0], v[2], v[1]);
@@ -81,8 +85,176 @@ namespace Enki.GameWright.Editor
             }
             Undo.RegisterCreatedObjectUndo(lighting.gameObject, "GameWright lighting");
             Undo.RegisterCreatedObjectUndo(vfxRoot.gameObject, "GameWright VFX");
-            return string.Format("{0} lights{1}{2}, {3} effects{4}", lights, sun ? " + sun" : "", ambientNote, effects,
-                mat == null ? " (no particle material for this pipeline; assign one in Dress)" : "");
+            string post = BuildPost(root, atm.post, pipe, Name);
+            string audio = BuildAudio(root, atm.audio, Name);
+            return string.Format("{0} lights{1}{2}, {3} effects{4}; {5}; {6}", lights, sun ? " + sun" : "", ambientNote, effects,
+                mat == null ? " (no particle material for this pipeline; assign one in Dress)" : "", post, audio);
+        }
+
+        // ------------------------------------------------------------------ post-process
+
+        /// <summary>One local Volume per room (box trigger, blend distance) plus a global one, through reflection so the
+        /// package compiles without URP/HDRP. Profiles are saved under Assets/GameWright/Volumes/&lt;level&gt;.</summary>
+        static string BuildPost(GameObject root, Post post, string pipe, Func<string, string> name)
+        {
+            if (post == null || post.volumes == null) return "no post-process data";
+            if (pipe != "urp" && pipe != "hdrp") return "post-process skipped (" + pipe + " pipeline has no Volume system)";
+            var volumeType = FindType("UnityEngine.Rendering.Volume");
+            var profileType = FindType("UnityEngine.Rendering.VolumeProfile");
+            if (volumeType == null || profileType == null) return "post-process skipped (Volume types not found)";
+            string ns = pipe == "urp" ? "UnityEngine.Rendering.Universal." : "UnityEngine.Rendering.HighDefinition.";
+            string folder = "Assets/GameWright/Volumes/" + root.name;
+            GameWrightUtil.EnsureFolder(folder);
+
+            var parent = new GameObject("PostProcess").transform;
+            parent.SetParent(root.transform, false);
+            int made = 0;
+            if (post.@global != null)
+            {
+                var go = new GameObject("Global (" + post.@global.mood + ")");
+                go.transform.SetParent(parent, false);
+                AddVolume(go, volumeType, Profile(profileType, ns, post.@global, folder + "/Global.asset"), true, 0, 0);
+                ApplyFog(post.@global);
+                made++;
+            }
+            foreach (var v in post.volumes)
+            {
+                var go = new GameObject(name(v.room) + " (" + v.mood + ")");
+                go.transform.SetParent(parent, false);
+                go.transform.position = ToUnity(v.center);
+                var box = go.AddComponent<BoxCollider>();
+                box.isTrigger = true;
+                box.size = ToUnitySize(v.size);
+                AddVolume(go, volumeType, Profile(profileType, ns, v.settings, folder + "/" + v.room + ".asset"), false, v.blend, 10);
+                made++;
+            }
+            AssetDatabase.SaveAssets();
+            Undo.RegisterCreatedObjectUndo(parent.gameObject, "GameWright post-process");
+            return made + " post-process volumes";
+        }
+
+        static Type FindType(string fullName)
+        {
+            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                var t = asm.GetType(fullName, false);
+                if (t != null) return t;
+            }
+            return null;
+        }
+
+        static void AddVolume(GameObject go, Type volumeType, ScriptableObject profile, bool global, float blend, float priority)
+        {
+            var vol = go.AddComponent(volumeType);
+            Set(vol, "isGlobal", global);
+            Set(vol, "blendDistance", blend);
+            Set(vol, "priority", priority);
+            Set(vol, "sharedProfile", profile);
+        }
+
+        static void Set(object o, string member, object value)
+        {
+            var t = o.GetType();
+            var f = t.GetField(member);
+            if (f != null) { f.SetValue(o, value); return; }
+            var p = t.GetProperty(member);
+            if (p != null && p.CanWrite) p.SetValue(o, value);
+        }
+
+        static ScriptableObject Profile(Type profileType, string ns, Grade g, string path)
+        {
+            AssetDatabase.DeleteAsset(path);
+            var profile = ScriptableObject.CreateInstance(profileType);
+            AssetDatabase.CreateAsset(profile, path);
+            var add = profileType.GetMethod("Add", new[] { typeof(Type), typeof(bool) });
+            void Component(string type, params (string field, object value)[] values)
+            {
+                var t = FindType(ns + type);
+                if (t == null || add == null) return;
+                var comp = add.Invoke(profile, new object[] { t, false }) as ScriptableObject;
+                if (comp == null) return;
+                comp.hideFlags = HideFlags.HideInInspector | HideFlags.HideInHierarchy;
+                foreach (var (field, value) in values) Param(comp, field, value);
+                AssetDatabase.AddObjectToAsset(comp, profile);
+            }
+            Component("ColorAdjustments", ("postExposure", g.exposure), ("saturation", (g.saturation - 1f) * 100f),
+                      ("contrast", (g.contrast - 1f) * 100f), ("colorFilter", Col(g.tint)));
+            Component("Vignette", ("intensity", g.vignette));
+            Component("Bloom", ("intensity", g.bloom));
+            Component("FilmGrain", ("intensity", g.grain));
+            EditorUtility.SetDirty(profile);
+            return profile;
+        }
+
+        /// <summary>Sets a VolumeParameter field's value and turns its override on.</summary>
+        static void Param(object comp, string field, object value)
+        {
+            var f = comp.GetType().GetField(field);
+            var param = f?.GetValue(comp);
+            if (param == null) return;
+            var pt = param.GetType();
+            pt.GetProperty("value")?.SetValue(param, value);
+            pt.GetProperty("overrideState")?.SetValue(param, true);
+        }
+
+        static void ApplyFog(Grade g)
+        {
+            if (g.fog <= 1f) return;                     // default fog is left to the scene
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogDensity = 0.01f * g.fog;
+        }
+
+        // ------------------------------------------------------------------ audio
+
+        /// <summary>An AudioReverbZone per room and corridor segment, a box trigger the size of the room (Wire uses it for
+        /// music crossfades), and a looping ambience bed when an AudioClip with the bed's name exists in the project.</summary>
+        static string BuildAudio(GameObject root, AudioZone[] zones, Func<string, string> name)
+        {
+            if (zones == null || zones.Length == 0) return "no audio zones";
+            var parent = new GameObject("Audio").transform;
+            parent.SetParent(root.transform, false);
+            var missing = new HashSet<string>();
+            int beds = 0;
+            foreach (var z in zones)
+            {
+                var go = new GameObject(name(z.room) + " (" + z.reverb + ")");
+                go.transform.SetParent(parent, false);
+                go.transform.position = ToUnity(z.center);
+                var size = ToUnitySize(z.size);
+                var box = go.AddComponent<BoxCollider>();
+                box.isTrigger = true;
+                box.size = size;
+                var zone = go.AddComponent<AudioReverbZone>();
+                zone.reverbPreset = Enum.TryParse<AudioReverbPreset>(z.reverb, out var preset) ? preset : AudioReverbPreset.Room;
+                zone.minDistance = Mathf.Min(size.x, size.z) * 0.5f;
+                zone.maxDistance = new Vector2(size.x, size.z).magnitude * 0.5f + 1f;
+                var clip = string.IsNullOrEmpty(z.ambience) ? null : FindClip(z.ambience);
+                if (clip == null) { if (!string.IsNullOrEmpty(z.ambience)) missing.Add(z.ambience); continue; }
+                var src = go.AddComponent<AudioSource>();
+                src.clip = clip;
+                src.loop = true;
+                src.playOnAwake = true;
+                src.spatialBlend = 1f;
+                src.rolloffMode = AudioRolloffMode.Linear;
+                src.minDistance = zone.minDistance;
+                src.maxDistance = zone.maxDistance;
+                src.volume = 0.5f;
+                beds++;
+            }
+            Undo.RegisterCreatedObjectUndo(parent.gameObject, "GameWright audio");
+            return string.Format("{0} audio zones, {1} ambience beds{2}", zones.Length, beds,
+                missing.Count > 0 ? " (no clip for " + string.Join(", ", missing) + ")" : "");
+        }
+
+        static AudioClip FindClip(string clipName)
+        {
+            foreach (var guid in AssetDatabase.FindAssets(clipName + " t:AudioClip"))
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guid);
+                if (System.IO.Path.GetFileNameWithoutExtension(path) == clipName) return AssetDatabase.LoadAssetAtPath<AudioClip>(path);
+            }
+            return null;
         }
 
         /// <summary>Relative intensity (1 = normal interior) to the pipeline's units.</summary>

@@ -31,6 +31,7 @@ COLOURS = {   # linear colours per part kind, same intent as the Unity materials
     "pillar": (0.24, 0.27, 0.34),   # Room Kit arena pillars
 }
 CM = 100.0
+AUDIO_DIR = "/Game/GameWright/Audio"     # Reverb_<Preset> ReverbEffects and amb_<mood> sounds, used when present
 VOLUME_BRUSH_CM = 200.0      # a spawned NavMeshBoundsVolume starts as a 200 cm cube
 
 
@@ -143,7 +144,35 @@ def atmosphere_actions(plan, data):
         out.append({"type": "vfx", "label": "{} {}".format(names.get(v["room"], v["room"]), v["name"]), "folder": root + "/VFX",
                     "location": _ue(v["position"]), "scale": tuple(x for x in v["size"]), "kind": kind,
                     "asset": "{}/NS_{}".format(VFX_DIR, "".join(w.title() for w in kind.split("_")))})
+    post = atm.get("post") or {}
+    if post.get("global"):
+        out.append({"type": "post", "label": "PostProcess Global ({})".format(post["global"]["mood"]), "folder": root + "/PostProcess",
+                    "location": (0.0, 0.0, 0.0), "unbound": True, "blend": 0.0, "priority": 0.0,
+                    "settings": post_settings(post["global"])})
+    for v in post.get("volumes", []):
+        out.append({"type": "post", "label": "PostProcess {} ({})".format(names.get(v["room"], v["room"]), v["mood"]),
+                    "folder": root + "/PostProcess", "location": _ue(v["center"]),
+                    "scale": tuple(x * CM / VOLUME_BRUSH_CM for x in v["size"]), "unbound": False,
+                    "blend": v["blend"] * CM, "priority": 10.0, "settings": post_settings(v["settings"])})
+    for z in atm.get("audio", []):
+        out.append({"type": "audio", "label": "Audio {} ({})".format(names.get(z["room"], z["room"]), z["reverb"]),
+                    "folder": root + "/Audio", "location": _ue(z["center"]),
+                    "scale": tuple(x * CM / VOLUME_BRUSH_CM for x in z["size"]),
+                    "reverb": "{}/Reverb_{}".format(AUDIO_DIR, z["reverb"]),
+                    "ambience": "{}/{}".format(AUDIO_DIR, z["ambience"]) if z.get("ambience") else "",
+                    "music": z.get("music", "")})
     return out
+
+
+def post_settings(g):
+    """atmosphere.POST grade -> PostProcessSettings property names and values (with their override flags)."""
+    tint = g.get("tint") or [1.0, 1.0, 1.0]
+    s, c = g.get("saturation", 1.0), g.get("contrast", 1.0)
+    return {"auto_exposure_bias": g.get("exposure", 0.0),
+            "color_saturation": (s, s, s, 1.0), "color_contrast": (c, c, c, 1.0),
+            "scene_color_tint": (tint[0], tint[1], tint[2], 1.0),
+            "vignette_intensity": g.get("vignette", 0.0), "bloom_intensity": g.get("bloom", 0.0) * 2.0,
+            "film_grain_intensity": g.get("grain", 0.0)}
 
 
 def nav_targets(plan, data):
@@ -221,8 +250,8 @@ def _bake(plan, data, root):
 
 def _atmosphere(plan, data):
     """Spawn lights, sun/sky/fog and VFX placeholders. Returns (lights, vfx with a system, vfx placeholders)."""
-    lights = with_system = 0
-    missing = []
+    lights = with_system = post = audio = beds = 0
+    missing, missing_audio = [], []
     for a in atmosphere_actions(plan, data):
         t = a["type"]
         if t == "point_light":
@@ -251,6 +280,17 @@ def _atmosphere(plan, data):
                 actor.component.set_fog_density(a["density"])
             except Exception:
                 pass
+        elif t == "post":
+            actor = _spawn_class(unreal.PostProcessVolume, a["location"])
+            if a.get("scale"):
+                actor.set_actor_scale3d(unreal.Vector(*a["scale"]))
+            _post_volume(actor, a)
+            post += 1
+        elif t == "audio":
+            actor = _spawn_class(unreal.AudioVolume, a["location"])
+            actor.set_actor_scale3d(unreal.Vector(*a["scale"]))
+            beds += _audio_volume(actor, a, missing_audio)
+            audio += 1
         else:
             actor = _spawn_class(unreal.NiagaraActor, a["location"])
             asset = unreal.load_asset(a["asset"]) if unreal.EditorAssetLibrary.does_asset_exist(a["asset"]) else None
@@ -264,7 +304,52 @@ def _atmosphere(plan, data):
     if missing:
         unreal.log_warning("[GameWright] VFX placeholders without a Niagara system (create these or assign your own in Dress): "
                            + ", ".join(sorted(set(missing))))
+    if missing_audio:
+        unreal.log_warning("[GameWright] Audio assets not found (zones still built; add these or assign your own): "
+                           + ", ".join(sorted(set(missing_audio))))
+    unreal.log("[GameWright] Post-process: {} volumes; audio: {} volumes, {} ambience beds.".format(post, audio, beds))
     return lights, with_system, len(missing)
+
+
+def _post_volume(actor, a):
+    actor.set_editor_property("unbound", a["unbound"])
+    actor.set_editor_property("blend_radius", a["blend"])
+    actor.set_editor_property("priority", a["priority"])
+    try:
+        st = actor.get_editor_property("settings")
+        for k, v in a["settings"].items():
+            if isinstance(v, tuple):
+                v = unreal.Vector4(*v) if k.startswith("color_") else unreal.LinearColor(*v)
+            st.set_editor_property("override_" + k, True)
+            st.set_editor_property(k, v)
+        actor.set_editor_property("settings", st)
+    except Exception as e:
+        unreal.log_warning("[GameWright] Post-process {}: settings left at default ({}).".format(a["label"], e))
+
+
+def _audio_volume(actor, a, missing):
+    """Reverb from Reverb_<Preset> if the project has it; ambience bed as an AmbientSound if amb_<mood> exists."""
+    exists = unreal.EditorAssetLibrary.does_asset_exist
+    if exists(a["reverb"]):
+        try:
+            rs = actor.get_editor_property("reverb_settings")
+            rs.set_editor_property("apply_reverb", True)
+            rs.set_editor_property("reverb_effect", unreal.load_asset(a["reverb"]))
+            actor.set_editor_property("reverb_settings", rs)
+        except Exception as e:
+            unreal.log_warning("[GameWright] {}: reverb not set ({}).".format(a["label"], e))
+    else:
+        missing.append(a["reverb"])
+    if not a["ambience"]:
+        return 0
+    if not exists(a["ambience"]):
+        missing.append(a["ambience"])
+        return 0
+    snd = _spawn_class(unreal.AmbientSound, a["location"])
+    snd.audio_component.set_sound(unreal.load_asset(a["ambience"]))
+    snd.set_actor_label(a["label"].replace("Audio ", "Ambience ", 1))
+    snd.set_folder_path(a["folder"])
+    return 1
 
 
 def check_navigation(folder=None):

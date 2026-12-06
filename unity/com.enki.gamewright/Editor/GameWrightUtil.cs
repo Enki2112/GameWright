@@ -7,6 +7,17 @@ namespace Enki.GameWright.Editor
 {
     public static class GameWrightUtil
     {
+        /// <summary>Creates an Assets/... folder and its parents if missing.</summary>
+        public static void EnsureFolder(string path)
+        {
+            path = path.Replace('\\', '/').TrimEnd('/');
+            if (UnityEditor.AssetDatabase.IsValidFolder(path)) return;
+            int cut = path.LastIndexOf('/');
+            string parent = path.Substring(0, cut);
+            EnsureFolder(parent);
+            UnityEditor.AssetDatabase.CreateFolder(parent, path.Substring(cut + 1));
+        }
+
         /// <summary>builtin | urp | hdrp | custom</summary>
         public static string Pipeline()
         {

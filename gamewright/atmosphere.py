@@ -25,6 +25,25 @@ MOODS: Dict[str, dict] = {
     "boss":    {"color": [1.0, 0.32, 0.22], "intensity": 1.2, "note": "red key light and low fog: the big fight"},
     "outdoor": {"color": [1.0, 0.97, 0.92], "intensity": 1.0, "note": "sun and sky"},
 }
+# Per-mood grading for room post-process volumes. Exposure in EV stops (0 = engine default), saturation/contrast as
+# multipliers (1 = unchanged), tint linear RGB, vignette/bloom/grain 0-1, fog as relative density (1 = engine default).
+POST: Dict[str, dict] = {
+    "neutral": {"exposure": 0.0, "saturation": 1.0, "contrast": 1.0, "tint": [1.0, 1.0, 1.0], "vignette": 0.2,
+                "bloom": 0.3, "grain": 0.0, "fog": 1.0},
+    "safe":    {"exposure": 0.3, "saturation": 1.1, "contrast": 0.95, "tint": [1.0, 0.95, 0.88], "vignette": 0.15,
+                "bloom": 0.4, "grain": 0.0, "fog": 0.8},
+    "tension": {"exposure": -0.5, "saturation": 0.75, "contrast": 1.1, "tint": [0.88, 0.95, 1.0], "vignette": 0.4,
+                "bloom": 0.2, "grain": 0.25, "fog": 1.4},
+    "combat":  {"exposure": 0.0, "saturation": 1.15, "contrast": 1.2, "tint": [1.0, 0.94, 0.86], "vignette": 0.3,
+                "bloom": 0.5, "grain": 0.1, "fog": 1.0},
+    "boss":    {"exposure": -0.2, "saturation": 1.05, "contrast": 1.3, "tint": [1.0, 0.82, 0.78], "vignette": 0.5,
+                "bloom": 0.6, "grain": 0.15, "fog": 1.8},
+    "outdoor": {"exposure": 0.0, "saturation": 1.05, "contrast": 1.0, "tint": [1.0, 1.0, 1.0], "vignette": 0.1,
+                "bloom": 0.3, "grain": 0.0, "fog": 1.0},
+}
+POST_BLEND = 1.0          # metres over which a room's grade fades in at its walls and doors
+AMBIENCE = {m: "amb_" + m for m in MOODS}   # ambience bed ids; engines use a clip/sound of that name if one exists
+
 MUSIC_WORDS = [("boss", ["boss", "finale", "climax"]), ("combat", ["combat", "fight", "battle", "action", "chase"]),
                ("tension", ["tension", "stealth", "suspense", "dread", "creep", "horror", "explore"]),
                ("safe", ["calm", "safe", "rest", "peace", "hub", "town"])]
@@ -149,6 +168,60 @@ def _vfx(plan: Plan, moods: Dict[str, str]) -> List[dict]:
     return out
 
 
+def reverb(r: PlacedRoom, height: float) -> Tuple[str, str]:
+    """(preset, why). Preset names are Unity's AudioReverbPreset names; Unreal maps them to ReverbEffect assets."""
+    if r.kind == "outdoor":
+        return "Plain", "outdoor room"
+    if r.kind == "stairwell":
+        return "StoneCorridor", "stairwell"
+    if r.kind == "corridor":
+        return "Hallway", "corridor room"
+    if r.kind == "arena":
+        return "Arena", "arena"
+    v = r.w * r.d * height
+    for limit, preset in ((150, "Room"), (600, "Stoneroom"), (3000, "Auditorium")):
+        if v < limit:
+            return preset, "%.0f m3" % v
+    return "Hangar", "%.0f m3" % v
+
+
+def _post_volumes(plan: Plan, moods: Dict[str, str]) -> List[dict]:
+    out = []
+    for r in plan.rooms:
+        z0, h = r.floor * FLOOR_HEIGHT, ceiling(plan, r)
+        m = moods[r.id]
+        out.append({"name": "PP_%s" % r.id, "room": r.id, "mood": m,
+                    "center": [round(r.cx, 3), round(r.cy, 3), round(z0 + h / 2, 3)],
+                    "size": [round(r.w, 3), round(r.d, 3), round(h, 3)], "blend": POST_BLEND, "settings": dict(POST[m])})
+    return out
+
+
+def _audio_zones(plan: Plan, moods: Dict[str, str]) -> List[dict]:
+    out = []
+    for r in plan.rooms:
+        z0, h = r.floor * FLOOR_HEIGHT, ceiling(plan, r)
+        preset, why = reverb(r, h)
+        m = moods[r.id]
+        out.append({"name": "Audio_%s" % r.id, "room": r.id, "reverb": preset, "why": why,
+                    "ambience": AMBIENCE[m], "music": r.music or "",
+                    "center": [round(r.cx, 3), round(r.cy, 3), round(z0 + h / 2, 3)],
+                    "size": [round(r.w, 3), round(r.d, 3), round(h, 3)]})
+    for c in plan.corridors:
+        pts = [tuple(map(float, p)) for p in c.points]
+        for k, (a, b) in enumerate(zip(pts, pts[1:])):
+            length = math.hypot(b[0] - a[0], b[1] - a[1])
+            if length < 0.5:
+                continue
+            horizontal = abs(b[0] - a[0]) >= abs(b[1] - a[1])
+            sx, sy = (length + c.width, c.width) if horizontal else (c.width, length + c.width)
+            out.append({"name": "Audio_Corridor_%s_%s_%d" % (c.a, c.b, k + 1), "room": "Corridor_%s_%s" % (c.a, c.b),
+                        "reverb": "Hallway", "why": "corridor", "ambience": AMBIENCE["neutral"], "music": "",
+                        "center": [round((a[0] + b[0]) / 2, 3), round((a[1] + b[1]) / 2, 3),
+                                   round(c.floor * FLOOR_HEIGHT + 1.5, 3)],
+                        "size": [round(sx, 3), round(sy, 3), 3.0]})
+    return out
+
+
 def build(plan: Plan, blocked: Dict[str, list] = None) -> dict:
     """{"moods": {room: {mood, why}}, "lights": [...], "sun": {...} | None, "ambient": {...}, "vfx": [...]}.
     `blocked` maps room id -> stair footprints (x0, y0, x1, y1) that lights must not hang over."""
@@ -171,4 +244,6 @@ def build(plan: Plan, blocked: Dict[str, list] = None) -> dict:
         "sun": {"pitch": -50.0, "yaw": 35.0, "color": MOODS["outdoor"]["color"], "intensity": 1.0} if outdoor else None,
         "ambient": {"color": amb.get(dominant, [0.1, 0.1, 0.1]), "mood": dominant},
         "vfx": _vfx(plan, moods),
+        "post": {"global": dict(POST[dominant], mood=dominant), "volumes": _post_volumes(plan, moods)},
+        "audio": _audio_zones(plan, moods),
     }

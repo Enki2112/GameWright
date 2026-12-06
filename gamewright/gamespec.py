@@ -63,6 +63,7 @@ class Actor:
     role: str = "npc"       # player | npc | enemy | boss | companion | animal
     abilities: List[str] = field(default_factory=list)
     notes: str = ""
+    rooms: List[dict] = field(default_factory=list)     # [{"room": room id, "count": n}] from "[[Room]] xN"
 
 
 @dataclass
@@ -71,6 +72,7 @@ class Item:
     name: str
     kind: str = "pickup"    # pickup | weapon | key | consumable | collectible
     notes: str = ""
+    rooms: List[dict] = field(default_factory=list)     # [{"room": room id, "count": n}] from "[[Room]] xN"
 
 
 @dataclass

@@ -103,7 +103,8 @@ def parse_room(text: str, idx: int) -> Room:
     fm = FLOOR.search(t)
     if fm:
         r.floor = int(fm.group(1))
-    low = t.lower()
+    cm = CONNECT.search(t)
+    low = (t[:cm.start()] if cm else t).lower()     # tags and kind describe this room, not the rooms it connects to
     for tag in ("start", "goal", "boss", "secret", "safe", "checkpoint", "spawn", "exit"):
         if re.search(r"\b" + tag + r"\b", low):
             r.tags.append("goal" if tag == "exit" else "start" if tag == "spawn" else tag)
@@ -111,13 +112,40 @@ def parse_room(text: str, idx: int) -> Room:
         if kind in low:
             r.kind = {"hallway": "corridor", "courtyard": "outdoor", "stairs": "stairwell"}.get(kind, kind)
             break
-    cm = CONNECT.search(t)
     if cm:
         r.connects = [slug(x) for x in re.split(r",|\band\b|/", cm.group(1)) if slug(x)]
     mm = re.search(r"music\s*[:=]\s*([^,;.)]+)", t, re.I)
     if mm:
         r.music = mm.group(1).strip()
     return r
+
+
+def room_refs(text: str) -> List[dict]:
+    """[{"room": id, "count": n}] for every "[[Room]]" or "[[Room]] xN" in the text."""
+    return [{"room": slug(m.group(1)), "count": int(m.group(2)) if m.group(2) else 1} for m in ROOM_REF.finditer(text)]
+
+
+ACTOR_FIRST_WORDS = {"player": "player", "protagonist": "player", "companion": "companion", "ally": "companion",
+                     "boss": "boss", "animal": "animal", "npc": "npc", "enemy": "enemy"}
+
+
+def actor_role(rest: str, section: str) -> str:
+    """Role from the description. The first word decides when it names a role ('player, field engineer');
+    otherwise boss / companion / animal words anywhere, never 'player' mid-sentence ('follows the player').
+    Everything under ## Enemies is an enemy (or a boss)."""
+    low = ROOM_REF.sub(" ", rest).lower()
+    has = lambda w: re.search(r"\b" + w + r"\b", low) is not None
+    if section == "enemies":
+        return "boss" if has("boss") else "enemy"
+    first = re.match(r"\W*([a-z]+)", low)
+    if first and first.group(1) in ACTOR_FIRST_WORDS:
+        return ACTOR_FIRST_WORDS[first.group(1)]
+    if has("protagonist"):
+        return "player"
+    for word, role in (("boss", "boss"), ("companion", "companion"), ("ally", "companion"), ("animal", "animal")):
+        if has(word):
+            return role
+    return "npc"
 
 
 def parse_prop(text: str, idx: int) -> Prop:
@@ -128,8 +156,7 @@ def parse_prop(text: str, idx: int) -> Prop:
     if sm:
         k = 0.01 if sm.group(4).lower() == "cm" else 1.0
         p.size_m = [round(float(sm.group(i)) * k, 4) for i in (1, 2, 3)]
-    for m in ROOM_REF.finditer(text):
-        p.rooms.append({"room": slug(m.group(1)), "count": int(m.group(2)) if m.group(2) else 1})
+    p.rooms = room_refs(text)
     cm = CONCEPT_REF.search(text)
     if cm:
         p.concept = cm.group(1)
@@ -224,20 +251,16 @@ def read(md: str, title_hint: str = "") -> GameSpec:
         elif section in ("characters", "enemies"):
             for b in bl:
                 name, rest = _name_and_rest(b)
-                low = b.lower()
-                role = "player" if ("player" in low or "protagonist" in low) else "boss" if "boss" in low else \
-                    "companion" if "companion" in low else "animal" if "animal" in low else \
-                    "enemy" if section == "enemies" else "npc"
                 ab = re.search(r"abilit(?:y|ies)\s*[:=]\s*(.+)$", b, re.I)
-                g.actors.append(Actor(id=slug(name), name=name, role=role, notes=rest,
-                                      abilities=[x.strip() for x in ab.group(1).split(",")] if ab else []))
+                g.actors.append(Actor(id=slug(name), name=name, role=actor_role(rest, section), notes=rest,
+                                      abilities=[x.strip() for x in ab.group(1).split(",")] if ab else [],
+                                      rooms=room_refs(b)))
         elif section == "items":
             for b in bl:
                 name, rest = _name_and_rest(b)
-                low = b.lower()
-                kind = "weapon" if any(w in low for w in ("gun", "rifle", "sword", "weapon", "pistol", "bow")) else \
-                    "key" if ("key" in low or "keycard" in low) else "consumable" if any(w in low for w in ("health", "potion", "medkit", "ammo")) else "pickup"
-                g.items.append(Item(id=slug(name), name=name, kind=kind, notes=rest))
+                low = ROOM_REF.sub(" ", b).lower()
+                kind = "weapon" if any(w in low for w in ("gun", "rifle", "sword", "weapon", "pistol", "bow")) else                     "key" if ("key" in low or "keycard" in low) else "consumable" if any(w in low for w in ("health", "potion", "medkit", "ammo")) else "pickup"
+                g.items.append(Item(id=slug(name), name=name, kind=kind, notes=rest, rooms=room_refs(b)))
         elif section == "props":
             for b in bl:
                 g.props.append(parse_prop(b, len(g.props)))

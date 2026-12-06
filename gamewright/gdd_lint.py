@@ -57,9 +57,23 @@ def lint(g: GameSpec) -> List[dict]:
         if c.level and g.level(c.level) is None:
             add("error", "Cutscene " + c.name, "Refers to unknown level '{}'.".format(c.level))
     _lint_props(g, add)
+    _lint_placement(g, add)
     if not g.music:
         add("info", "Music", "No music zones; one ambient zone per level will be created.")
     return out
+
+
+def _lint_placement(g: GameSpec, add) -> None:
+    """Enemies, NPCs and items need a room ([[Room]] x N) before Wire can spawn them; never guessed."""
+    ids = {r.id for L in g.levels for r in L.rooms}
+    for kind, things in (("Actor", [a for a in g.actors if a.role not in ("player", "companion")]), ("Item", g.items)):
+        for t in things:
+            where = kind + " " + t.name
+            if not t.rooms:
+                add("info", where, "Not placed in any room; add '[[Room]] x N' so Wire can spawn it.")
+            for ref in t.rooms:
+                if ref["room"] not in ids:
+                    add("error", where, "Placed in unknown room '{}'.".format(ref["room"]))
 
 
 WALL = 0.2                         # same as blockout.WALL: rooms lose a wall thickness inside

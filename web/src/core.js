@@ -73,12 +73,12 @@ const GW = (() => {
     if (sm) r.size_m = [parseFloat(sm[1]), parseFloat(sm[2])]; else r.tags.push("size_missing");
     const hm = t.match(HEIGHT); if (hm) r.height_m = parseFloat(hm[1]);
     const fm = t.match(FLOOR); if (fm) r.floor = parseInt(fm[1], 10);
-    const low = t.toLowerCase();
+    const cm = t.match(CONNECT);
+    const low = (cm ? t.slice(0, cm.index) : t).toLowerCase();   // this room's own words, not the rooms it connects to
     for (const tag of ["start", "goal", "boss", "secret", "safe", "checkpoint", "spawn", "exit"])
       if (wordRe(tag).test(low)) r.tags.push(tag === "exit" ? "goal" : tag === "spawn" ? "start" : tag);
     for (const kind of ["corridor", "hallway", "outdoor", "courtyard", "arena", "hub", "stairwell", "stairs"])
       if (low.includes(kind)) { r.kind = { hallway: "corridor", courtyard: "outdoor", stairs: "stairwell" }[kind] || kind; break; }
-    const cm = t.match(CONNECT);
     if (cm) r.connects = cm[1].split(/,|\band\b|\//).map(slug).filter(Boolean);
     const mm = t.match(/music\s*[:=]\s*([^,;.)]+)/i);
     if (mm) r.music = mm[1].trim();
@@ -95,6 +95,27 @@ const GW = (() => {
   }
 
   // 'Server rack: 0.6 x 1.0 x 2.0 m, full cover, against wall, [[Server Hall]] x6, concept: refs/rack.png' (gdd_reader.parse_prop)
+  function roomRefs(text) {
+    return [...text.matchAll(ROOM_REF)].map(m => ({ room: slug(m[1]), count: m[2] ? parseInt(m[2], 10) : 1 }));
+  }
+
+  const ACTOR_FIRST_WORDS = { player: "player", protagonist: "player", companion: "companion", ally: "companion",
+    boss: "boss", animal: "animal", npc: "npc", enemy: "enemy" };
+
+  // Same rules as gdd_reader.actor_role: the first word decides when it names a role; otherwise boss / companion /
+  // animal words anywhere, never "player" mid-sentence. Everything under ## Enemies is an enemy (or a boss).
+  function actorRole(rest, section) {
+    const low = rest.replace(new RegExp(ROOM_REF.source, "gi"), " ").toLowerCase();
+    const has = w => new RegExp("\\b" + w + "\\b").test(low);
+    if (section === "enemies") return has("boss") ? "boss" : "enemy";
+    const first = low.match(/^\W*([a-z]+)/);
+    if (first && ACTOR_FIRST_WORDS[first[1]]) return ACTOR_FIRST_WORDS[first[1]];
+    if (has("protagonist")) return "player";
+    for (const [w, role] of [["boss", "boss"], ["companion", "companion"], ["ally", "companion"], ["animal", "animal"]])
+      if (has(w)) return role;
+    return "npc";
+  }
+
   function parseProp(text, idx) {
     const [name, rest] = nameAndRest(stripLabel(text, "prop"));
     const p = { id: slug(name) || "prop_" + (idx + 1), name, size_m: [], role: "prop", place: "", rooms: [], concept: "", notes: rest, locked: false };
@@ -166,18 +187,17 @@ const GW = (() => {
         }
       } else if (section === "characters" || section === "enemies") {
         for (const b of bl) {
-          const [name, rest] = nameAndRest(b), low = b.toLowerCase();
-          const role = low.includes("player") || low.includes("protagonist") ? "player" : low.includes("boss") ? "boss" :
-            low.includes("companion") ? "companion" : low.includes("animal") ? "animal" : section === "enemies" ? "enemy" : "npc";
+          const [name, rest] = nameAndRest(b);
           const ab = b.match(/abilit(?:y|ies)\s*[:=]\s*(.+)$/i);
-          g.actors.push({ id: slug(name), name, role, abilities: ab ? ab[1].split(",").map(x => x.trim()) : [], notes: rest });
+          g.actors.push({ id: slug(name), name, role: actorRole(rest, section), abilities: ab ? ab[1].split(",").map(x => x.trim()) : [],
+            notes: rest, rooms: roomRefs(b) });
         }
       } else if (section === "items") {
         for (const b of bl) {
-          const [name, rest] = nameAndRest(b), low = b.toLowerCase();
+          const [name, rest] = nameAndRest(b), low = b.replace(new RegExp(ROOM_REF.source, "gi"), " ").toLowerCase();
           const kind = ["gun", "rifle", "sword", "weapon", "pistol", "bow"].some(w => low.includes(w)) ? "weapon" :
             (low.includes("key") || low.includes("keycard")) ? "key" : ["health", "potion", "medkit", "ammo"].some(w => low.includes(w)) ? "consumable" : "pickup";
-          g.items.push({ id: slug(name), name, kind, notes: rest });
+          g.items.push({ id: slug(name), name, kind, notes: rest, rooms: roomRefs(b) });
         }
       } else if (section === "props") {
         for (const b of bl) g.props.push(parseProp(b, g.props.length));
@@ -221,6 +241,18 @@ const GW = (() => {
 
   // ------------------------------------------------------------------ lint
   const fm = v => v.toFixed(2).replace(/\.?0+$/, "");
+  function lintPlacement(g, add) {   // gdd_lint._lint_placement
+    const ids = new Set(g.levels.flatMap(L => L.rooms.map(r => r.id)));
+    const groups = [["Actor", g.actors.filter(a => a.role !== "player" && a.role !== "companion")], ["Item", g.items]];
+    for (const [kind, things] of groups) {
+      for (const t of things) {
+        const where = kind + " " + t.name;
+        if (!t.rooms.length) add("info", where, "Not placed in any room; add '[[Room]] x N' so Wire can spawn it.");
+        for (const ref of t.rooms) if (!ids.has(ref.room)) add("error", where, "Placed in unknown room '" + ref.room + "'.");
+      }
+    }
+  }
+
   function lintProps(g, add) {   // gdd_lint._lint_props
     const WALL = 0.2, CAPSULE_H = 1.92, MAX_STEP = 0.45;
     for (const p of g.props) {
@@ -279,6 +311,7 @@ const GW = (() => {
       if (c.level && !findLevel(g, c.level)) add("error", "Cutscene " + c.name, "Refers to unknown level '" + c.level + "'.");
     }
     lintProps(g, add);
+    lintPlacement(g, add);
     if (!g.music.length) add("info", "Music", "No music zones; one ambient zone per level will be created.");
     return out;
   }

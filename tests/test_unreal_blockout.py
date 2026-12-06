@@ -114,8 +114,21 @@ class _Actor:
     def set_editor_property(self, k, v):
         setattr(self, "prop_" + k, v)
 
+    def get_editor_property(self, k):
+        if not hasattr(self, "struct_" + k):
+            setattr(self, "struct_" + k, _Struct())
+        return getattr(self, "struct_" + k)
+
     def get_component_by_class(self, cls):
         return types.SimpleNamespace(set_box_extent=lambda v: setattr(self, "extent", v.v))
+
+
+class _Struct:
+    def __init__(self):
+        self.props = {}
+
+    def set_editor_property(self, k, v):
+        self.props[k] = v
 
 
 class _Link:
@@ -196,6 +209,7 @@ def _fake_unreal(answer="YES"):
         NavLinkProxy="NavLinkProxy", NavigationLink=_Link, NavLinkDirection=types.SimpleNamespace(BOTH_WAYS="both"),
         PointLight="PointLight", DirectionalLight="DirectionalLight", SkyLight="SkyLight", SkyAtmosphere="SkyAtmosphere",
         ExponentialHeightFog="ExponentialHeightFog", NiagaraActor="NiagaraActor", Rotator=lambda *r: r,
+        PostProcessVolume="PostProcessVolume", AudioVolume="AudioVolume", AmbientSound="AmbientSound", Vector4=lambda *v: v,
         SystemLibrary=types.SimpleNamespace(execute_console_command=lambda w, c: log["console"].append(c)),
         NavigationSystemV1=types.SimpleNamespace(find_path_to_location_synchronously=lambda w, a, b: log["paths"].append(b.v) or _Path(b.v)),
         Paths=types.SimpleNamespace(project_dir=lambda: "", convert_relative_path_to_full=lambda p: log.get("project", p)),
@@ -307,3 +321,27 @@ def test_build_lights_rooms_and_places_vfx_placeholders(tmp_path):
     assert any("Niagara system" in w and "NS_ObjectiveBeacon" in w for w in log["warnings"])
     marker = next(x for x in ue.atmosphere_actions(plan, data) if x["type"] == "vfx" and "Security Office" in x["label"])
     assert marker["asset"].endswith("NS_ObjectiveMarker")
+
+
+def test_build_grades_rooms_and_adds_audio_volumes(tmp_path):
+    ue = _module()
+    plan_path = str(_project(tmp_path))
+    ue.unreal, world, log = _fake_unreal()
+    ue.build(plan_path)
+    plan, data, _ = ue.load_job(plan_path)
+    atm = data["atmosphere"]
+    pp = [a for a in world if getattr(a, "kind", None) == "PostProcessVolume"]
+    assert len(pp) == len(atm["post"]["volumes"]) + 1
+    glob_ = next(a for a in pp if a.label.startswith("PostProcess Global"))
+    assert glob_.prop_unbound is True and glob_.scale is None
+    lobby = next(a for a in pp if a.label.startswith("PostProcess Lobby"))
+    vol = next(v for v in atm["post"]["volumes"] if v["room"] == "lobby")
+    assert lobby.prop_unbound is False and lobby.prop_blend_radius == vol["blend"] * 100
+    assert lobby.scale == tuple(x * 100 / 200 for x in vol["size"])
+    st = lobby.struct_settings.props
+    assert st["override_auto_exposure_bias"] is True and st["auto_exposure_bias"] == vol["settings"]["exposure"]
+    assert st["color_saturation"][0] == vol["settings"]["saturation"]
+    audio = [a for a in world if getattr(a, "kind", None) == "AudioVolume"]
+    assert len(audio) == len(atm["audio"]) and all(a.folder.endswith("/Audio") for a in audio)
+    assert not any(getattr(a, "kind", None) == "AmbientSound" for a in world)          # no amb_* assets in the project
+    assert any("Audio assets not found" in w and "Reverb_Auditorium" in w for w in log["warnings"])

@@ -34,13 +34,13 @@ A short paragraph about the game.
 - Doctor Venn: companion, scientist who follows the player
 
 ## Enemies
-- Station Guard: patrols, rifle, investigates noise
-- Hound: animal, tracks the player by scent
+- Station Guard: patrols, rifle, investigates noise, [[Lobby]] x2, [[Server Hall]] x2
+- Hound: animal, tracks the player by scent, [[Generator Room]]
 
 ## Items
-- Security keycard: opens the Server Hall
-- Medkit: restores health
-- Suppressed pistol: weapon
+- Security keycard: opens the Server Hall, [[Security Office]]
+- Medkit: restores health, [[Lobby]], [[Generator Room]]
+- Suppressed pistol: weapon, [[Airlock]]
 
 ## Props
 - Server rack: 0.6 x 1.0 x 2.0 m, full cover, against wall, [[Server Hall]] x8, concept: concept/props/server_rack.png
