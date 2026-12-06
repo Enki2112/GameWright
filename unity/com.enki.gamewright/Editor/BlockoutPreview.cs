@@ -26,7 +26,14 @@ namespace Enki.GameWright.Editor
 
             var html = File.ReadAllText(viewer);
             var name = Path.GetFileName(dataPath).Replace(".blockout.json", "") + " (your blockout.json)";
-            var page = Fill(html, name, File.ReadAllText(dataPath));
+            // Later stages ride along, so the viewer shows the mission (Wire) and the playtest route (Validate).
+            var stages = new System.Collections.Generic.Dictionary<string, string>();
+            foreach (var stage in new[] { "dress", "wire", "validate" })
+            {
+                var p = GameWrightUtil.Sibling(planPath, "." + stage + ".json");
+                if (File.Exists(p)) stages[stage] = File.ReadAllText(p);
+            }
+            var page = Fill(html, name, File.ReadAllText(dataPath), stages);
             if (page == null) { GameWrightUtil.Fail("This copy of the Blockout Preview is too old to open your own file. Run `python web/build.py`."); return; }
 
             var outDir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Temp", "GameWright");
@@ -37,11 +44,15 @@ namespace Enki.GameWright.Editor
         }
 
         /// <summary>The viewer page with the level filled in, or null when the page has no slot for it.</summary>
-        public static string Fill(string viewerHtml, string levelName, string blockoutJson)
+        public static string Fill(string viewerHtml, string levelName, string blockoutJson,
+            System.Collections.Generic.IDictionary<string, string> stages = null)
         {
             if (viewerHtml.IndexOf(Marker, StringComparison.Ordinal) < 0) return null;
             // The data sits inside a <script>; "</" would end it early, so escape it (still valid JSON/JS).
-            var payload = "{\"name\":" + JsonString(levelName) + ",\"data\":" + blockoutJson.Trim().Replace("</", "<\\/") + "}";
+            var payload = "{\"name\":" + JsonString(levelName) + ",\"data\":" + blockoutJson.Trim().Replace("</", "<\\/");
+            if (stages != null)
+                foreach (var kv in stages) payload += "," + JsonString(kv.Key) + ":" + kv.Value.Trim().Replace("</", "<\\/");
+            payload += "}";
             return viewerHtml.Replace(Marker, payload);
         }
 

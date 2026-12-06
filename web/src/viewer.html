@@ -49,11 +49,25 @@ label.btn input { display: none; }
 .legend { display: grid; gap: 5px; font-size: 12px; color: var(--muted); }
 .legend span { display: flex; gap: 8px; align-items: center; }
 .legend i { width: 18px; height: 4px; border-radius: 2px; display: inline-block; }
-.stats { position: fixed; right: max(12px, env(safe-area-inset-right, 0px)); bottom: 12px; width: 300px; max-height: 45vh; overflow: auto; }
+.stats { position: fixed; right: max(12px, env(safe-area-inset-right, 0px)); bottom: 12px; width: 300px; max-height: calc(100vh - 124px); overflow: auto; }
 .stats dl { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; margin: 0; }
 .stats dt { color: var(--muted); } .stats dd { margin: 0; font-family: var(--font-mono); text-align: right; }
 .warn { margin-top: 8px; color: var(--warn); font-size: 12px; }
 .ok { margin-top: 8px; color: var(--ok); font-size: 12px; }
+.lbl.obj { background: rgba(255,181,71,.92); color: #1a1200; border-color: rgba(0,0,0,.2); }
+.lbl.obj.done { background: rgba(63,182,139,.95); color: #04140d; }
+.lbl.lock { background: rgba(232,98,94,.92); }
+.lbl.lock.open { background: rgba(63,182,139,.92); }
+.route { position: fixed; left: 50%; transform: translateX(-50%); bottom: 14px; min-width: 340px; max-width: 560px; display: none; }
+.route.on { display: block; }
+.route ol { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 3px; }
+.route li { color: var(--muted); }
+.route li.now { color: var(--fg); font-weight: 600; }
+.route li.done { color: var(--ok); }
+.verdict { font: 600 13px var(--font-display); }
+.verdict.ok { color: var(--ok); margin: 0; } .verdict.bad { color: var(--err); }
+.budget { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; margin-top: 6px; font-size: 12px; }
+.budget dd { margin: 0; font-family: var(--font-mono); text-align: right; } .budget dd.over { color: var(--warn); }
 .note { position: fixed; right: max(12px, env(safe-area-inset-right, 0px)); top: calc(12px + env(safe-area-inset-top, 0px)); max-width: 360px; font-size: 12px; color: var(--muted); }
 #err { position: fixed; inset: 0; display: grid; place-items: center; color: var(--muted); }
 @media (max-width: 700px) { .rail { width: auto; right: 12px; bottom: auto; max-height: 48vh; } .stats { display: none; } .note { display: none; } }
@@ -64,7 +78,7 @@ label.btn input { display: none; }
 <div id="labels"></div>
 <div class="rail">
   <div class="card">
-    <div class="brand"><div class="mark">GW</div><div><b>Blockout Preview</b><span>Draws blockout.json as the engines build it</span></div></div>
+    <div class="brand"><div class="mark">GW</div><div><b>Blockout Preview</b><span>Draws blockout.json as the engines build it, with Wire and Validate when present</span></div></div>
   </div>
   <div class="card">
     <h2>Level</h2>
@@ -73,6 +87,7 @@ label.btn input { display: none; }
       <label class="btn" for="file">Open blockout.json<input type="file" id="file" accept=".json,application/json"></label>
       <button class="btn" id="btnTop" type="button">Top</button>
       <button class="btn" id="btnPersp" type="button">3/4 view</button>
+      <button class="btn" id="btnRoute" type="button" hidden>Play route</button>
     </div>
   </div>
   <div class="card">
@@ -87,6 +102,7 @@ label.btn input { display: none; }
 </div>
 <div class="card note" id="note">A preview of the blockout data. Unity and Unreal build the same parts with their own lights, NavMesh and effects; check those results in the engine.</div>
 <div class="card stats" id="stats"></div>
+<div class="card route" id="route" aria-live="polite"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -96,7 +112,9 @@ label.btn input { display: none; }
 // The engines' Preview buttons fill in OWN: one {name, data} (Unity) or a list of them (Unreal, every level in the project).
 // Those levels are listed first, ahead of the samples, and the first is shown on open.
 const OWN = /*@@BLOCKOUT@@*/null;
-const SAMPLES = Object.assign({}, ...[].concat(OWN || []).filter(o => o && o.data && o.data.parts).map(o => ({ [o.name]: o.data })),
+// Engines may add the level's later stages next to "data": {"wire": ..., "validate": ..., "dress": ...}.
+const withStages = o => Object.assign({}, o.data, ...["wire", "validate", "dress"].filter(k => o[k]).map(k => ({ [k]: o[k] })));
+const SAMPLES = Object.assign({}, ...[].concat(OWN || []).filter(o => o && o.data && o.data.parts).map(o => ({ [o.name]: withStages(o) })),
   /*@@SAMPLES@@*/{});
 const $ = id => document.getElementById(id);
 const h = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -106,7 +124,9 @@ const MOOD_COL = { neutral: "#f2ecdf", safe: "#ffd19a", tension: "#9ec6ff", comb
 const KIND_COL = { floor: 0x4a536e, wall: 0x868ea3, lintel: 0x6f7891, stair: 0xc08a40, prop: 0x5d9cc9 };
 const ROLE_COL = { low_cover: 0x6fb38a, full_cover: 0x3f8f6a, walkable: 0xc9b25d, interactable: 0x5db8c9, blocker: 0xb5655d, decor: 0x9a8fb8 };
 const LAYERS = [["walls", "Walls", true], ["xray", "See-through walls", false], ["upper", "Upper floors", true], ["doors", "Door triggers", false], ["props", "Props", true],
-  ["links", "NavMesh links", true], ["lights", "Lights", true], ["vfx", "VFX", true], ["labels", "Room labels", true]];
+  ["links", "NavMesh links", true], ["lights", "Lights", true], ["vfx", "VFX", true], ["labels", "Room labels", true],
+  ["mission", "Mission (Wire)", true], ["route", "Route (Validate)", true]];
+const TRIG_COL = { room: 0x4c7dff, exit: 0x52e3ff, interact: 0xffb547, talk: 0xb48cff, pickup: 0xffd84a, defeat: 0xe8625e };
 const layer = Object.fromEntries(LAYERS.map(([k, , on]) => [k, on]));
 
 // ---------- three.js setup (plan x right, y down the page, z up  ->  three x, y up, z toward the viewer)
@@ -129,6 +149,7 @@ const hemi = new THREE.HemisphereLight(0xbfd0ff, 0x1a1a28, 0.2);
 scene.add(hemi);
 let world = new THREE.Group(); scene.add(world);
 let groups = {}, data = null, rooms = [], tweens = [], vfxSystems = [], linkLines = [], pointLights = [];
+let marks = [], gems = [], locks = [], route = null, bot = null;
 
 const dot = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d");
   const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(.4, "rgba(255,255,255,.5)"); r.addColorStop(1, "rgba(255,255,255,0)");
@@ -137,9 +158,11 @@ const dot = (() => { const c = document.createElement("canvas"); c.width = c.hei
 function clear() {
   scene.remove(world); world.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => m.dispose()); });
   world = new THREE.Group(); scene.add(world);
-  groups = { walls: new THREE.Group(), floors: new THREE.Group(), doors: new THREE.Group(), links: new THREE.Group(), lights: new THREE.Group(), vfx: new THREE.Group(), props: new THREE.Group() };
+  groups = { walls: new THREE.Group(), floors: new THREE.Group(), doors: new THREE.Group(), links: new THREE.Group(), lights: new THREE.Group(), vfx: new THREE.Group(), props: new THREE.Group(),
+    mission: new THREE.Group(), route: new THREE.Group() };
   Object.values(groups).forEach(g => world.add(g));
-  vfxSystems = []; linkLines = []; pointLights = [];
+  vfxSystems = []; linkLines = []; pointLights = []; marks = []; gems = []; locks = []; route = null; bot = null;
+  $("route").classList.remove("on"); $("btnRoute").hidden = true;
 }
 
 function box(p, mat) {
@@ -232,11 +255,16 @@ function load(d, name) {
   } else hemi.intensity = .1;
   for (const v of atm.vfx || []) addVfx(v);
 
+  if (d.wire) addWire(d.wire);
+  if (d.validate) addRoute(d.validate, d.wire);
+
   // rooms
   const moods = atm.moods || {};
   rooms = ((d.nav && d.nav.rooms) || []).map(r => ({ ...r, mood: (moods[r.id] || {}).mood || "neutral", why: (moods[r.id] || {}).why || "" }));
   $("rooms").innerHTML = rooms.map(r => `<li><button type="button" data-room="${h(r.id)}" aria-pressed="false"><span class="dot" style="background:${MOOD_COL[r.mood]}"></span>${h(r.name)}<span class="mood">${h(r.mood)}</span></button></li>`).join("");
-  $("labels").innerHTML = rooms.map(r => `<div class="lbl" data-room="${h(r.id)}">${h(r.name)}<i>${h(r.mood)}</i></div>`).join("");
+  $("labels").innerHTML = rooms.map(r => `<div class="lbl" data-room="${h(r.id)}">${h(r.name)}<i>${h(r.mood)}</i></div>`).join("") +
+    marks.map((m, i) => `<div class="lbl ${m.cls}" data-mark="${i}">${h(m.text)}</div>`).join("");
+  marks.forEach((m, i) => { m.el = $("labels").querySelector(`[data-mark="${i}"]`); });
   const counts = { parts: d.parts.length, doors: (d.doors || []).length, stairs: d.parts.filter(p => p.kind === "stair" && /_01$/.test(p.name)).length,
     links: ((d.nav && d.nav.links) || []).length, lights: atm.lights.length, vfx: (atm.vfx || []).length,
     props: (d.props || []).reduce((a, q) => a + q.placed, 0), propsWanted: (d.props || []).reduce((a, q) => a + q.wanted, 0) };
@@ -246,12 +274,133 @@ function load(d, name) {
     <dt>Stair flights</dt><dd>${counts.stairs}${switchback ? " (switchback)" : ""}</dd>
     <dt>NavMesh links</dt><dd>${counts.links}</dd><dt>Lights</dt><dd>${counts.lights}${atm.sun ? " + sun" : ""}</dd><dt>VFX</dt><dd>${counts.vfx}</dd>${counts.propsWanted ? `<dt>Props placed</dt><dd>${counts.props} of ${counts.propsWanted}</dd>` : ""}
     <dt>Agent</dt><dd>r ${d.nav.agent.radius} · h ${d.nav.agent.height} m</dd></dl>` +
-    ((d.warnings || []).length ? d.warnings.map(w => `<div class="warn">${h(w)}</div>`).join("") : `<div class="ok">No blockout warnings.</div>`);
+    ((d.warnings || []).length ? d.warnings.map(w => `<div class="warn">${h(w)}</div>`).join("") : `<div class="ok">No blockout warnings.</div>`) +
+    stageStats(d);
   const used = [...new Set(rooms.map(r => r.mood))];
   $("legend").innerHTML = `<h2>Legend</h2>` + used.map(m => `<span><i style="background:${MOOD_COL[m]}"></i>${m} light</span>`).join("") +
     `<span><i style="background:#2bbfb3"></i>Door link</span><span><i style="background:#ffb547"></i>Stair link</span><span><i style="background:#3fb68b"></i>Door trigger</span>` +
-    [...new Set(d.parts.filter(p => p.kind === "prop").map(p => p.role))].map(r => `<span><i style="background:#${(ROLE_COL[r] || KIND_COL.prop).toString(16).padStart(6, "0")}"></i>${h(r.replace("_", " "))} prop</span>`).join("");
+    [...new Set(d.parts.filter(p => p.kind === "prop").map(p => p.role))].map(r => `<span><i style="background:#${(ROLE_COL[r] || KIND_COL.prop).toString(16).padStart(6, "0")}"></i>${h(r.replace("_", " "))} prop</span>`).join("") +
+    (d.wire ? `<span><i style="background:#ffd84a"></i>Pickup</span><span><i style="background:#ffb547"></i>Interact volume</span><span><i style="background:#e8625e"></i>Locked door / spawn</span>` : "") +
+    (d.validate ? `<span><i style="background:#3fb68b"></i>Validated route</span>` : "");
   applyLayers(); view("persp", 0);
+}
+
+// ---------- stage 6 and 7 overlays: wire.json (mission pieces) and validate.json (the route the bot walks)
+const floorOf = z => Math.round(z / 3.6);
+function edgeBox(center, size, color, opacity, group, fill = true) {
+  const g = new THREE.BoxGeometry(size[0], size[2], size[1]);
+  const pos = P(center), out = [];
+  if (fill) { const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false })); m.position.copy(pos); out.push(m); }
+  const e = new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color, transparent: true, opacity: Math.min(1, opacity * 3) }));
+  e.position.copy(pos); out.push(e);
+  out.forEach(o => { o.userData.floor = floorOf(center[2] - size[2] / 2 + .25); group.add(o); });
+  return out;
+}
+function addWire(w) {
+  const names = w.names || {};
+  for (const t of w.triggers || []) {
+    if (!t.center) continue;
+    const big = t.type === "room" || t.type === "exit";
+    edgeBox(t.center, t.size, TRIG_COL[t.type] || 0xffffff, big ? .05 : .22, groups.mission, !big);
+  }
+  for (const p of w.pickups || []) {
+    const m = new THREE.Mesh(new THREE.OctahedronGeometry(.28), new THREE.MeshStandardMaterial({ color: p.objective ? 0xffd84a : 0x52e3ff, emissive: p.objective ? 0x6b5200 : 0x0b4a55, roughness: .4 }));
+    m.position.copy(P([p.position[0], p.position[1], p.position[2] + .7])); m.userData.floor = floorOf(p.position[2]); m.userData.id = p.id; m.userData.item = p.item;
+    groups.mission.add(m); gems.push(m);
+  }
+  for (const s of w.spawners || []) {
+    for (const pt of s.points || []) {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(.35, .35, 1.8, 16), new THREE.MeshStandardMaterial({ color: s.role === "enemy" ? 0xe8625e : 0x9a8fb8, roughness: .6 }));
+      m.position.copy(P([pt[0], pt[1], pt[2] + .9])); m.userData.floor = floorOf(pt[2]); groups.mission.add(m);
+    }
+  }
+  for (const l of w.locks || []) {
+    const parts = edgeBox(l.center, l.size, 0xe8625e, .7, groups.mission);
+    const key = (w.pickups || []).find(p => p.item === l.key);
+    const mark = { pos: [l.center[0], l.center[1], l.center[2] + 1.6], cls: "lock", text: "Locked: needs " + (key ? key.name : l.key), floor: floorOf(l.center[2]), layer: "mission" };
+    marks.push(mark); locks.push({ l, parts, mark });
+  }
+}
+function addRoute(v, w) {
+  const start = v.player_start || (w && w.player_start);
+  if (!start || !(v.route || []).length) return;
+  const pts = [start.slice()], stops = [];
+  (v.route || []).filter(r => r.ok).forEach((r, i) => {
+    for (const leg of r.legs || []) { pts.push(...leg.waypoints, leg.goal); }
+    const goal = r.legs[r.legs.length - 1].goal;
+    stops.push({ at: pts.length - 1, r });
+    marks.push({ pos: [goal[0], goal[1], goal[2] + 2.2], cls: "obj", text: (i + 1) + " · " + r.text, floor: floorOf(goal[2]), layer: "route", objective: r.objective });
+  });
+  const path = pts.map(p => { const q = P(p); q.y += .12; return q; });
+  const curve = new THREE.CatmullRomCurve3(path, false, "catmullrom", .05);
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(64, path.length * 24), .09, 8, false),
+    new THREE.MeshBasicMaterial({ color: 0x3fb68b, transparent: true, opacity: .85 }));
+  tube.userData.floor = 0; groups.route.add(tube);
+  const body = new THREE.Group();
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(.42, .42, 1.92, 20), new THREE.MeshStandardMaterial({ color: 0x3fb68b, emissive: 0x0c3a28, roughness: .4 }));
+  cap.position.y = .96; body.add(cap);
+  const glow = new THREE.PointLight(0x6dffb8, 1.6, 6, 2); glow.position.y = 2.2; body.add(glow);
+  body.position.copy(path[0]); body.userData.floor = 0; groups.route.add(body);
+  const lens = [0]; for (let i = 1; i < path.length; i++) lens.push(lens[i - 1] + path[i].distanceTo(path[i - 1]));
+  route = { v, path, lens, stops, total: lens[lens.length - 1] };
+  bot = { body, s: 0, playing: false, speed: 5, held: new Set(), done: 0 };
+  $("btnRoute").hidden = false;
+  showRoute();
+}
+function showRoute() {
+  if (!route) return;
+  const v = route.v, s = v.summary || {};
+  $("route").innerHTML = `<h2>Playtest route</h2><ol>` + route.stops.map((st, i) =>
+    `<li class="${i < bot.done ? "done" : i === bot.done && bot.playing ? "now" : ""}">${i < bot.done ? "✓ " : ""}${h(st.r.text)}</li>`).join("") + `</ol>` +
+    (bot.done === route.stops.length ? `<div class="ok">Mission complete: ${route.total.toFixed(0)} m walked.</div>` : "");
+  $("route").classList.toggle("on", layer.route && (bot.playing || bot.done > 0));
+}
+function playRoute(speed) {
+  if (!route) return;
+  bot.s = 0; bot.done = 0; bot.held = new Set(); bot.playing = true; if (speed) bot.speed = speed;
+  gems.forEach(g => g.visible = true); locks.forEach(k => { k.parts.forEach(o => o.visible = true); k.mark.cls = "lock"; });
+  marks.forEach(m => { if (m.cls === "obj done") m.cls = "obj"; });
+  showRoute();
+}
+function stepBot(dt) {
+  if (!bot || !bot.playing) return;
+  bot.s = Math.min(route.total, bot.s + bot.speed * dt);
+  const L = route.lens; let i = 1; while (i < L.length - 1 && L[i] < bot.s) i++;
+  const k = (bot.s - L[i - 1]) / Math.max(1e-6, L[i] - L[i - 1]);
+  const pos = route.path[i - 1].clone().lerp(route.path[i], k);
+  bot.body.position.copy(pos); bot.body.position.y -= .12;
+  const ahead = route.path[i].clone(); ahead.y = bot.body.position.y;
+  if (ahead.distanceTo(bot.body.position) > .01) bot.body.lookAt(ahead);
+  while (bot.done < route.stops.length && L[route.stops[bot.done].at] <= bot.s + 1e-3) {
+    const r = route.stops[bot.done].r;
+    gems.forEach(g => { if ((r.targets || []).includes(g.userData.id)) { g.visible = false; bot.held.add(g.userData.item); } });
+    marks.forEach(m => { if (m.objective === r.objective) m.cls = "obj done"; });
+    locks.forEach(lk => { if (bot.held.has(lk.l.key)) { lk.parts.forEach(o => o.visible = false); lk.mark.cls = "lock open"; lk.mark.text = "Unlocked"; } });
+    bot.done++; showRoute(); refreshMarks();
+  }
+  if (bot.s >= route.total) { bot.playing = false; showRoute(); }
+}
+function refreshMarks() { marks.forEach(m => { if (m.el) { m.el.className = "lbl " + m.cls; m.el.textContent = m.text; } }); }
+function stageStats(d) {
+  let out = "";
+  if (d.dress && d.dress.report) {
+    const r = d.dress.report;
+    out += `<h2 style="margin-top:12px">Dress</h2><dl><dt>Assets placed</dt><dd>${(d.dress.instances || []).length}</dd><dt>Kept as blockout</dt><dd>${(d.dress.kept || []).length}</dd></dl>`;
+  }
+  if (d.wire) {
+    const w = d.wire, m = (w.missions || [])[0];
+    out += `<h2 style="margin-top:12px">Wire</h2><dl>${m ? `<dt>Mission</dt><dd>${h(m.name)}</dd><dt>Objectives</dt><dd>${m.objectives.length}</dd>` : ""}
+      <dt>Triggers</dt><dd>${(w.triggers || []).length}</dd><dt>Locked doors</dt><dd>${(w.locks || []).length}</dd>
+      <dt>Spawners</dt><dd>${(w.spawners || []).length}</dd><dt>Pickups</dt><dd>${(w.pickups || []).length}</dd><dt>Music zones</dt><dd>${(w.music || []).length}</dd></dl>`;
+  }
+  if (d.validate) {
+    const v = d.validate, s = v.summary || {};
+    out += `<h2 style="margin-top:12px">Validate</h2><p class="verdict ${v.ok ? "ok" : "bad"}">${v.ok ? "Playable" : "Not playable yet"}: ${s.completed} of ${s.objectives} objectives, ${s.errors} error(s), ${s.warnings} warning(s)</p>` +
+      Object.entries(v.budgets || {}).map(([plat, row]) => `<dl class="budget"><dt><b>${h(plat)}</b> budget</dt><dd></dd>` +
+        Object.entries(row).map(([k, c]) => `<dt>${h(k.replace("_", " "))}</dt><dd class="${c.ok ? "" : "over"}">${c.count} / ${c.limit ?? "-"}</dd>`).join("") + `</dl>`).join("") +
+      (v.checks || []).filter(c => c.severity !== "info").map(c => `<div class="${c.severity === "error" ? "warn" : "warn"}">${h(c.message)}</div>`).join("");
+  }
+  return out;
 }
 
 function bounds() {
@@ -267,7 +416,10 @@ function applyLayers() {
   groups.floors.children.forEach(m => m.visible = vis(m));
   groups.props.visible = layer.props; groups.props.children.forEach(o => o.visible = vis(o));
   groups.doors.visible = layer.doors; groups.links.visible = layer.links; groups.vfx.visible = layer.vfx;
+  groups.mission.visible = layer.mission; groups.route.visible = layer.route;
   [groups.doors, groups.links, groups.vfx, groups.lights].forEach(g => g.children.forEach(o => o.visible = vis(o)));
+  groups.mission.children.forEach(o => { if (!gems.includes(o) && !locks.some(k => k.parts.includes(o))) o.visible = vis(o); });
+  if (route) showRoute();
   groups.lights.children.forEach(o => { if (o.isMesh) o.visible = layer.lights && vis(o); else if (o.isPointLight) o.visible = vis(o) && layer.lights; });
   $("labels").hidden = !layer.labels;
   $("layers").querySelectorAll("input").forEach(i => i.checked = layer[i.dataset.layer]);
@@ -315,6 +467,8 @@ function frame() {
     }
     sys.pts.geometry.attributes.position.needsUpdate = true;
   }
+  stepBot(dt);
+  gems.forEach(g => { g.rotation.y += dt * 1.6; });
   const pulse = .65 + .35 * Math.sin(now / 260);
   linkLines.forEach(l => { l.material.opacity = pulse; });
   controls.update();
@@ -329,6 +483,12 @@ function frame() {
       el.style.display = show ? "" : "none";
       el.style.left = ((v.x + 1) / 2 * w) + "px"; el.style.top = ((1 - v.y) / 2 * hgt) + "px";
     });
+    for (const m of marks) {
+      if (!m.el) continue;
+      const v = P(m.pos); v.project(camera);
+      m.el.style.display = v.z < 1 && layer[m.layer] && (layer.upper || m.floor === 0) ? "" : "none";
+      m.el.style.left = ((v.x + 1) / 2 * w) + "px"; m.el.style.top = ((1 - v.y) / 2 * hgt) + "px";
+    }
   }
   requestAnimationFrame(frame);
 }
@@ -339,6 +499,7 @@ $("layers").addEventListener("change", e => { const k = e.target.dataset.layer; 
 $("rooms").addEventListener("click", e => { const b = e.target.closest("[data-room]"); if (b) focusRoom(b.dataset.room); });
 $("btnTop").addEventListener("click", () => view("top"));
 $("btnPersp").addEventListener("click", () => view("persp"));
+$("btnRoute").addEventListener("click", () => playRoute());
 const names = Object.keys(SAMPLES);
 $("dataset").innerHTML = names.map(n => `<option value="${h(n)}">${h(n)}</option>`).join("");
 $("dataset").addEventListener("change", e => load(SAMPLES[e.target.value], e.target.value));
@@ -353,7 +514,8 @@ window.addEventListener("resize", () => { camera.aspect = window.innerWidth / wi
 
 // small API for scripted tours (the tutorial recorder uses it)
 window.gw = { load: n => { $("dataset").value = n; load(SAMPLES[n], n); }, view, focusRoom, focusPoint,
-  set: (k, on) => { layer[k] = on; applyLayers(); }, orbit: speed => { orbit = speed; }, data: () => data, rooms: () => rooms };
+  set: (k, on) => { layer[k] = on; applyLayers(); }, orbit: speed => { orbit = speed; }, data: () => data, rooms: () => rooms,
+  playRoute, bot: () => bot && { s: bot.s, total: route.total, done: bot.done, playing: bot.playing, pos: bot.body.position.toArray() } };
 load(SAMPLES[names[0]], names[0]);
 frame();
 })();

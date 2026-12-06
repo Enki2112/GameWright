@@ -11,6 +11,7 @@ import os
 import unreal
 
 MARKER = "/*@@BLOCKOUT@@*/null"
+STAGES = ("dress", "wire", "validate")
 VIEWER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Resources", "blockout_viewer.html")
 
 
@@ -40,6 +41,13 @@ def levels_in(folder):
         if not isinstance(data, dict) or not data.get("parts"):
             skipped.append("{} (no parts)".format(os.path.basename(data_path)))
             continue
+        for stage in STAGES:                         # later stages ride along: the viewer shows the mission and route
+            extra = plan_path[: -len(".plan.json")] + "." + stage + ".json"
+            try:
+                with open(extra, "r", encoding="utf-8") as f:
+                    data[stage] = json.load(f)
+            except (OSError, ValueError):
+                pass
         name = os.path.basename(plan_path)[: -len(".plan.json")]
         out.append((name if approved else name + " (draft plan)", data))
     return out, skipped
