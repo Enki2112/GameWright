@@ -6,7 +6,8 @@
   reachability, ceilings, tight rooms, dead ends, door/corridor width vs capsule, pacing), SVG top-down map +
   side elevation, CLI, systems scan/suggest via trimforge_core.
 - `unity/com.enki.gamewright`: GameWright window (lint, systems, plans, approve), room blockout from approved plans.
-- `unreal/GameWright`: Tools > GameWright > Blockout (all approved plans in <Project>/GameWright).
+- `unreal/GameWright`: Window > GameWright (C++ Slate tab: lint, systems, plans, approve, blockout, preview, publish),
+  Window > GameWright Room Kit, and Tools > GameWright menu entries; the building is the plugin's Python.
 - Asset import from TrimForge moved to the TrimForge repo as **TrimForge Bridge** (`engine/unity`, `engine/unreal`).
 - 18 pytest tests pass (8 configurator + 10 publish). The C# and Unreal Python are unverified.
 

@@ -28,6 +28,7 @@ MATERIAL_DIR = "/Game/GameWright/Blockout"
 COLOURS = {   # linear colours per part kind, same intent as the Unity materials
     "floor": (0.18, 0.19, 0.22), "wall": (0.40, 0.42, 0.45), "lintel": (0.31, 0.33, 0.37), "stair": (0.60, 0.33, 0.07),
     "prop": (0.11, 0.33, 0.58),   # GDD props: grey-box proxies at real size
+    "pillar": (0.24, 0.27, 0.34),   # Room Kit arena pillars
 }
 CM = 100.0
 VOLUME_BRUSH_CM = 200.0      # a spawned NavMeshBoundsVolume starts as a 200 cm cube
@@ -266,9 +267,9 @@ def _atmosphere(plan, data):
     return lights, with_system, len(missing)
 
 
-def check_navigation():
+def check_navigation(folder=None):
     """Path from each approved level's start room to every room's floor centre on the built NavMesh."""
-    folder = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "GameWright")
+    folder = folder or os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "GameWright")
     world = _world()
     lines = []
     for p in sorted(glob.glob(os.path.join(folder, "*.plan.json"))):

@@ -45,10 +45,16 @@ def levels_in(folder):
     return out, skipped
 
 
-def preview():
+def preview(folder=None, plan=None):
+    """Open the levels in `folder` (default <Project>/GameWright); with `plan` (a .plan.json path), only that level."""
     project = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
-    folder = os.path.join(project, "GameWright")
+    if plan:
+        folder = os.path.dirname(os.path.abspath(plan))
+    folder = folder or os.path.join(project, "GameWright")
     levels, skipped = levels_in(folder)
+    if plan:
+        want = os.path.basename(plan)[: -len(".plan.json")]
+        levels = [(n, d) for n, d in levels if n == want or n == want + " (draft plan)"]
     for s in skipped:
         unreal.log_warning("[GameWright] Preview skipped " + s)
     if not levels:

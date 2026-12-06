@@ -9,6 +9,13 @@
   "CanContainContent": true,
   "IsBetaVersion": true,
   "EngineVersion": "5.8.0",
+  "Modules": [
+    {
+      "Name": "GameWrightEditor",
+      "Type": "Editor",
+      "LoadingPhase": "PostEngineInit"
+    }
+  ],
   "Plugins": [
     {
       "Name": "PythonScriptPlugin",

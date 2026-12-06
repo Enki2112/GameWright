@@ -14,7 +14,7 @@ Companion to [TrimForge](https://github.com/Enki2112/TrimForge), which prepares 
 |---|---|
 | GameSpec, GDD reader, GDD lint, 2D planner (SVG map + elevation + checks), systems scan/suggest, CLI | Built, tested (pytest) |
 | Unity package `com.enki.gamewright`: GameWright window (lint, systems, plans, approve), blockout with door openings, corridors, straight/switchback stairs, NavMesh bake + links + reachability, mood lighting and VFX (ProBuilder meshes and AI Navigation when installed), `GameWrightRoom` markers | Compiles against Unity 6000.6 + ProBuilder (csc); **not yet run in the editor** |
-| Unreal plugin `GameWright`: Tools > GameWright > Blockout from approved plans (rooms, door openings, corridors, stairs from `<level>.blockout.json`) | Logic tested without the editor; **not yet run in UE 5.8** |
+| Unreal plugin `GameWright`: GameWright window and Room Kit tabs (C++ Slate), Tools > GameWright menu; blockout from approved plans (rooms, door openings, corridors, stairs, props, NavMesh, lights, VFX from `<level>.blockout.json`), Room Kit pieces, 3D preview, publish | Compiles against UE 5.8 (BuildPlugin); blockout, Room Kit and preview run in a headless UE 5.8 editor; **tabs not yet looked at in the editor UI** |
 | Asset import from TrimForge | Lives in TrimForge as **TrimForge Bridge** (`engine/` in the TrimForge repo); GameWright reads its data when present |
 | Dress, Wire, Validate stages | Spec only (docs/SPEC.md) |
 
@@ -22,20 +22,26 @@ Companion to [TrimForge](https://github.com/Enki2112/TrimForge), which prepares 
 ```
 python -m gamewright docs/GDD_TEMPLATE.md --out "D:/Game Projects/MyGame/GameWright" --project "D:/Game Projects/MyUnityGame"
 ```
-Open `out/research_station.plan.svg`. In Unity: Window > GameWright, browse to `out`, Approve, Blockout.
+Open `out/research_station.plan.svg`. In Unity: Window > GameWright, browse to `out`, Approve, Blockout. In Unreal: point
+`--out` at `<Project>/GameWright`, then Window > GameWright (or Tools > GameWright > GameWright window): Approve,
+Blockout, Preview.
 
 Video guide (2 min 9 s, narrated): [From approved plan to blockout](https://claude.ai/artifact/Kf5EhA9YbKbxXwGfkpXt6J).
 
 Unity install: Package Manager > Add package from disk > `unity/com.enki.gamewright/package.json`.
-Unreal install: copy `unreal/GameWright` into `<Project>/Plugins/`, enable it, restart.
+Unreal install: unzip the prebuilt plugin (UE 5.8, Win64) into `<Project>/Plugins/GameWright`, or copy
+`unreal/GameWright` there and let the editor compile it (C++ project and Visual Studio needed), enable it, restart.
+The tabs are C++ (Slate); the building is the plugin's Python, so the Python Editor Script Plugin must stay enabled.
 
 ## Level templates and Room Kit
 - **Templates** write a level's rooms into the GDD, so they go through lint, the 2D plan and approval like any level:
   `python -m gamewright template hub|linear|arena|loop|tower [--rooms 6] [--floors 3] [--seed 1] [--name X] [--into GDD.md]`.
   The web planner has the same templates under **Template**, with **Try another seed**.
-- **Room Kit** (Unity: Window > GameWright Room Kit) drops one parametric piece at the Scene view pivot: a room with
-  doors per side, a straight or L-shaped corridor, a stair flight, or an arena with pillars. ProBuilder meshes when
-  ProBuilder is installed. Pieces are for sketching and skip the plan gate.
+- **Room Kit** (Window > GameWright Room Kit, in Unity and Unreal) drops one parametric piece: a room with doors per
+  side, a straight or L-shaped corridor, a stair flight (straight or switchback), or an arena with pillars. Unity
+  builds at the Scene view pivot (ProBuilder meshes when ProBuilder is installed); Unreal builds where the level
+  viewport looks at the ground, in the World Outliner folder `GameWright/RoomKit`. Pieces are for sketching and skip
+  the plan gate.
 
 ## Props and scale sheets
 Video guide (2 min 42 s, narrated): [Props with real sizes](https://claude.ai/artifact/LEtDcdLDjYhz3zEhp12Wrc).

@@ -1,6 +1,6 @@
 ---
 name: gamewright-blockout
-description: Build and verify a GameWright blockout in Unity or Unreal from an approved 2D plan - procedural level templates, rooms with door openings, corridors, straight or switchback stairs, NavMesh bake, NavMesh links for doors and stairs, reachability checks, and mood-based lighting and VFX. Use for GameWright stage 4 (Blockout), for generating level layouts from templates, for the Unity Room Kit, or when changing any of these systems.
+description: Build and verify a GameWright blockout in Unity or Unreal from an approved 2D plan - procedural level templates, rooms with door openings, corridors, straight or switchback stairs, NavMesh bake, NavMesh links for doors and stairs, reachability checks, and mood-based lighting and VFX. Use for GameWright stage 4 (Blockout), for generating level layouts from templates, for the Room Kit (Unity and Unreal), or when changing any of these systems.
 ---
 
 # GameWright blockout (stage 4)
@@ -35,9 +35,12 @@ GDD.md --(CLI: read, lint, plan)--> <level>.plan.json --(approve)--> <level>.blo
   [--name X] [--scale F] [--into GDD.md]`, or **Template** in the web planner (**Try another seed** rerolls).
   Templates write ordinary GDD rooms, so lint and plan checks apply. Every template x seed passes lint, plan and
   blockout without errors (tests/test_templates.py); keep it that way when adding templates.
-- **Sketch pieces (Unity only):** Window > GameWright Room Kit drops a room with doors, a straight or L corridor,
-  straight or switchback stairs, or a pillared arena at the Scene view pivot. These skip the plan gate on purpose;
-  never present them as an approved level.
+- **Sketch pieces:** Window > GameWright Room Kit drops a room with doors, a straight or L corridor, straight or
+  switchback stairs, or a pillared arena. Unity: at the Scene view pivot (`RoomKitWindow.cs`). Unreal: where the level
+  viewport looks at the ground, in folder `GameWright/RoomKit/<Piece>_<n>` (C++ tab `SRoomKitPanel`, geometry in
+  `Content/Python/gamewright_roomkit.py`, a port of the Unity RoomKit with north = +X, east = +Y; keep both in step,
+  tests/test_unreal_roomkit.py mirrors tests/csharp/RoomKitCheck.cs). These skip the plan gate on purpose; never
+  present them as an approved level.
 
 ## What the blockout builds
 | Part | Rule |
@@ -58,8 +61,13 @@ ProBuilder (Unity) is optional: with `com.unity.probuilder` 5.x every part is an
 ## Running it
 - Unity: Window > GameWright, choose the output folder, Approve, **Blockout**. Read the Console summary:
   parts, door openings, stair flights, lights/VFX, NavMesh agent, rooms reachable on foot vs with links.
-- Unreal: copy `unreal/GameWright` to `<Project>/Plugins`, Tools > **GameWright: Blockout approved plans**, wait for
-  navigation to build, then Tools > **GameWright: Check NavMesh**. Rebuilding asks before replacing actors; one undo.
+- Unreal: put the plugin in `<Project>/Plugins` (prebuilt zip, or source compiled by the editor), Window >
+  **GameWright** (C++ tab `SGameWrightPanel`: lint, systems, plans with Open / Approve / Blockout / Preview, Check
+  NavMesh, Publish), or Tools > **GameWright: Blockout approved plans**. Wait for navigation to build, then **Check
+  NavMesh**. Rebuilding asks before replacing actors; one undo. The tabs only call the plugin's Python
+  (`gamewright_blockout.build(plan)`, `gamewright_preview.preview(plan=...)`, `gamewright_roomkit.build(...)`).
+- Compile check for the Unreal module: `RunUAT BuildPlugin -Plugin=<repo>/unreal/GameWright/GameWright.uplugin
+  -Package=<short path> -TargetPlatforms=Win64` (keep the package path short; long paths fail the build).
 
 ## Verify before calling the stage done
 - [ ] `python -m pytest -q tests` passes (set `TMP`/`TEMP` and `--basetemp` to another drive if C: is full).
