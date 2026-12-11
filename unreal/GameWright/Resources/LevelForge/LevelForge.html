@@ -1,0 +1,58 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GameWright reference canvas</title>
+<style>*{box-sizing:border-box}body{font:16px system-ui;background:#142023;color:#eff6f1;margin:0;padding:clamp(16px,4vw,56px);max-width:1200px}h1{margin:0;color:#aedbc4}p{max-width:76ch;line-height:1.5}main{display:grid;grid-template-columns:minmax(220px,320px) 1fr;gap:24px}[hidden]{display:none!important}label{display:block;margin:10px 0}input,select,button{width:100%;padding:8px;background:#233236;color:white;border:1px solid #647c76;border-radius:4px}button{background:#375e51;margin:5px 0;cursor:pointer}canvas{width:100%;height:auto;background:white;touch-action:none;cursor:crosshair}small{color:#bfcdc7}@media(max-width:700px){main{grid-template-columns:1fr}}</style>
+<h1>GameWright reference canvas</h1><p>Select a module, enter its measured dimensions, and load a concept image. Drag around one object to isolate it. Assign each view separately. Export clean PNGs and a JSON brief for LevelForge.</p>
+<main><section><label>Module template<select id="preset"></select></label><label>Asset ID<input id="asset" placeholder="supply_crate"></label><label>Catalog role<input id="role"></label><label>Width, depth, height in metres<input id="dims" placeholder="1.4, 0.7, 0.9"></label><label id="opening">Door clear width and height in metres<input id="door" placeholder="1.2, 2.1"></label><label id="riser">Stair riser count<input id="steps" type="number" min="1" max="128" value="8"></label><button id="mesh">Download measured module OBJ</button><label>Pivot and snap instructions<input id="snap"></label><label>View<select id="view"><option>front</option><option>left</option><option>rear</option><option>top</option><option>three-quarter</option></select></label><label>View provenance<select id="origin"><option>observed</option><option>inferred</option><option>user-confirmed</option></select></label><label>Concept image<input id="file" type="file" accept="image/*"></label><button id="save">Assign crop to view</button><button id="png">Download selected view PNG</button><button id="brief">Download asset brief</button><small>Changing template or asset ID starts a new set of views. Downloads keep your work after this tab closes.</small></section><section><p id="guide"></p><canvas id="cv" width="800" height="600" aria-label="Concept art crop workspace"></canvas><p id="msg" role="status">Load a concept image to start.</p></section></main>
+<script>
+const templates={
+'Wall panel':['wall','Base corner. Snap both vertical ends.','Use a straight front elevation. Match the panel width and tile the finish across both seams.'],
+'Doorway assembly':['wall','Base corner. Record clear opening width and height.','Show both jambs and lintel. Record clearance in the notes. Use the existing doorway build path to keep the opening traversable. Publish lintel-only pieces under the lintel role.'],
+'Floor or sidewalk':['floor','Corner on finished walking surface. Snap all four edges.','Use a top view for the footprint and a side view for thickness and curb profile.'],
+'Stair flight':['stair','Base at first riser. Match upper and lower landings.','Use a side elevation. Record total rise, run, riser count and landing depth in the notes.'],
+'Rigid prop':['prop:','Base centre. Preserve proportions.','Provide isolated front, side and rear views when available. Give all views the same pose and consistent dimensions.'],
+'Facade detail':['prop:','Centre of rear mounting face. Record wall offset.','Isolate the detail. Show its mounting face and side projection. Register a matching prop ID for explicit placement.']};
+const el=id=>document.getElementById(id), cv=el('cv'),ctx=cv.getContext('2d');
+let source=null,sourceName='',box=null,start=null,views={};
+for(const name of Object.keys(templates))el('preset').add(new Option(name,name));
+function reset(){views={};const name=el('preset').value;el('opening').hidden=name!=='Doorway assembly';el('riser').hidden=name!=='Stair flight';el('mesh').hidden=['Rigid prop','Facade detail'].includes(name);const t=templates[name];el('role').value=t[0];el('snap').value=t[1];el('guide').textContent=t[2];el('msg').textContent='New asset. Assign its views.'}
+el('preset').onchange=reset;el('asset').onchange=()=>{views={};el('msg').textContent='New asset ID. Assign its views.'};reset();
+function draw(){ctx.fillStyle='#f5f5ef';ctx.fillRect(0,0,cv.width,cv.height);if(source)ctx.drawImage(source,0,0,cv.width,cv.height);if(box){ctx.strokeStyle='#00c88a';ctx.lineWidth=3;ctx.strokeRect(...box)}}
+el('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{source=await createImageBitmap(f);sourceName=f.name;cv.width=900;cv.height=Math.max(1,Math.round(900*source.height/source.width));box=null;draw();el('msg').textContent='Drag to crop or assign the full image.'}catch{el('msg').textContent='Could not read that image.'}};
+function point(e){const r=cv.getBoundingClientRect();return [Math.max(0,Math.min(cv.width,(e.clientX-r.left)*cv.width/r.width)),Math.max(0,Math.min(cv.height,(e.clientY-r.top)*cv.height/r.height))]}
+cv.onpointerdown=e=>{if(source){start=point(e);cv.setPointerCapture(e.pointerId)}};
+cv.onpointermove=e=>{if(!start)return;const [x,y]=point(e);box=[Math.min(start[0],x),Math.min(start[1],y),Math.abs(start[0]-x),Math.abs(start[1]-y)];draw()};
+cv.onpointerup=()=>{start=null;if(box&&(box[2]<2||box[3]<2))box=null;draw()};cv.onpointercancel=cv.onpointerup;
+function id(){return el('asset').value.trim()}function say(s){el('msg').textContent=s}
+el('save').onclick=()=>{if(!source||!/^[-a-zA-Z0-9_]+$/.test(id()))return say('Load an image and enter a filename-safe asset ID.');const [x,y,w,h]=box||[0,0,cv.width,cv.height];const rect=[x*source.width/cv.width,y*source.height/cv.height,w*source.width/cv.width,h*source.height/cv.height];const out=document.createElement('canvas');out.width=Math.max(1,Math.round(rect[2]));out.height=Math.max(1,Math.round(rect[3]));out.getContext('2d').drawImage(source,...rect,0,0,out.width,out.height);const v=el('view').value;views[v]={source:sourceName,crop_xywh_pixels:rect,provenance:el('origin').value,file:id()+'_'+v+'.png',out};say('Assigned views · '+Object.keys(views).join(', '))};
+function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}
+el('png').onclick=()=>{const v=views[el('view').value];if(!v)return say('Assign this view first.');v.out.toBlob(b=>download(b,v.file),'image/png')};
+// OBJ vertices are in metres, Y up. Boxes are wound outwards.
+function moduleOBJ(name,size,opening,count){
+ const [w,d,h]=size, lines=['# GameWright modular mesh. Metres. Y up.'],faces=[[1,4,3,2],[5,6,7,8],[1,2,6,5],[4,8,7,3],[1,5,8,4],[2,3,7,6]];
+ let base=0;
+ function box(label,x,y,z,W,H,D){
+   lines.push('o '+label);
+   for(const [a,b,c] of [[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]])
+     lines.push('v '+[x+a*W,y+b*H,z+c*D].join(' '));
+   for(const face of faces)lines.push('f '+face.map(v=>v+base).join(' '));
+   base+=8;
+ }
+ if(name==='Doorway assembly'){
+   const [ow,oh]=opening;
+   if(!(ow>0&&ow<w&&oh>0&&oh<h))throw Error('Enter a clear opening smaller than the module.');
+   const jamb=(w-ow)/2;box('left',0,0,0,jamb,oh,d);box('right',w-jamb,0,0,jamb,oh,d);box('lintel',0,oh,0,w,h-oh,d);
+ }else if(name==='Stair flight'){
+   if(!Number.isInteger(count)||count<1||count>128)throw Error('Choose 1 to 128 risers.');
+   for(let n=0;n<count;n++)box('step_'+n,0,0,n*d/count,w,(n+1)*h/count,d/count);
+ }else if(name==='Floor or sidewalk')box('floor',0,-h,0,w,h,d);
+ else if(name==='Wall panel')box('wall',0,0,0,w,h,d);
+ else throw Error('Choose a structural template.');
+ return lines.join('\n')+'\n';
+}
+el('mesh').onclick=()=>{
+ const size=el('dims').value.split(',').map(Number);
+ if(!/^[-a-zA-Z0-9_]+$/.test(id())||size.length!==3||size.some(n=>!Number.isFinite(n)||n<=0))return say('Enter an asset ID and three positive dimensions.');
+ try{const mesh=moduleOBJ(el('preset').value,size,el('door').value.split(',').map(Number),Number(el('steps').value));
+ download(new Blob([mesh],{type:'text/plain'}),id()+'.obj');say('Measured OBJ exported. Check import scale and collision in your editor.')}catch(e){say(e.message)}
+};
+el('brief').onclick=()=>{const size=el('dims').value.split(',').map(Number);if(size.length!==3||size.some(n=>!Number.isFinite(n)||n<=0)||!Object.keys(views).length)return say('Assign a view and enter three positive dimensions.');let role=el('role').value.trim();if(role==='prop:')role+=id();const data={schema:'levelforge.reference_brief/1',asset_id:id(),role,template:el('preset').value,size_wdh_m:size,pivot_snap_notes:el('snap').value,views:Object.fromEntries(Object.entries(views).map(([k,{out,...meta}])=>[k,meta]))};download(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),id()+'.reference.json');say('Brief exported. Download each assigned PNG separately.')};draw();
+</script></html>

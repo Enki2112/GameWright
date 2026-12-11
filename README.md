@@ -112,3 +112,5 @@ then copy `<level>.plan.json` into your output folder for Blockout. Rebuild it w
 
 ## Publish
 One click to check a finished build and upload it to Steam (beta branch), itch.io and Epic. Going live needs confirmation. See [docs/PUBLISH.md](docs/PUBLISH.md).
+
+LevelForge reference canvases, measured modular meshes and fal prop generation: [Unity and Unreal workflow](docs/LEVELFORGE.md).

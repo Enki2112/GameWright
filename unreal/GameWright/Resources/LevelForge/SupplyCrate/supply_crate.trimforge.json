@@ -1,0 +1,8 @@
+{
+  "asset": "supply_crate",
+  "gamewright": {
+    "role": "prop:supply_crate",
+    "size": [1.2, 1.2, 1.0],
+    "unreal": "/Game/GameWright/Generated/SM_SupplyCrate"
+  }
+}

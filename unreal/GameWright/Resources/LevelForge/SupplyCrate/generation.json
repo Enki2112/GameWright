@@ -1,0 +1,11 @@
+{
+  "endpoint": "tripo3d/p2/image-to-3d",
+  "request_id": "01a265d6-4f8f-7ff1-a2a3-1faf5f9ecfaf",
+  "mesh_url": "https://v3b.fal.media/files/b/0ab6030d/-ZC7tFrBaKuzUU2Qydozh_model.glb",
+  "bytes": 1886320,
+  "sha256": "0524dfdd4f7d26d591e0f212210ade5bceced31796b74187e3b4a125e4fff316",
+  "meshes": 1,
+  "materials": 1,
+  "execution": "fal API",
+  "editor_validation": "pending"
+}

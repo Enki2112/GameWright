@@ -260,6 +260,12 @@ namespace Enki.GameWright.Editor
                                     EditorStyles.miniButtonMid, GUILayout.Width(Classic ? 84 : 60)))
                                 BlockoutPreview.Open(p);
                         }
+                        if (GUILayout.Button("LevelForge", EditorStyles.miniButtonMid))
+                        {
+                            var package = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(GameWrightWindow).Assembly);
+                            if (package != null)
+                                Application.OpenURL(new System.Uri(Path.Combine(package.resolvedPath, "Documentation~/LevelForge.html")).AbsoluteUri);
+                        }
                         using (new EditorGUI.DisabledScope(!approved || !File.Exists(DressBuilder.DataPath(p))))
                         {
                             if (GUILayout.Button(C("Dress", "dress", "Place the tagged assets from <level>.dress.json (python -m gamewright dress) over the blockout; boxes with no asset stay"),
