@@ -7,6 +7,7 @@
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
 #include "IDesktopPlatform.h"
+#include "Interfaces/IPluginManager.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/FileHelper.h"
 #include "Misc/MessageDialog.h"
@@ -285,6 +286,18 @@ TSharedRef<SWidget> SGameWrightPanel::MakePlanRow(const FString& PlanPath)
 			.OnClicked_Lambda([PlanPath]
 			{
 				GameWrightPython::Run(TEXT("import gamewright_preview as g; g.preview(plan=") + GameWrightPython::Literal(PlanPath) + TEXT(")"));
+				return FReply::Handled();
+			})
+		]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(1, 0)
+		[
+			SNew(SButton).Text(LOCTEXT("LevelForge", "LevelForge"))
+			.OnClicked_Lambda([]
+			{
+				const auto Plugin = IPluginManager::Get().FindPlugin(TEXT("GameWright"));
+				if (Plugin.IsValid())
+					FPlatformProcess::LaunchFileInDefaultExternalApplication(*FPaths::ConvertRelativePathToFull(
+						Plugin->GetBaseDir() / TEXT("Resources/LevelForge/LevelForge.html")));
 				return FReply::Handled();
 			})
 		]

@@ -15,6 +15,9 @@ from .gamespec import GameSpec, merge
 def main(argv=None):
     import sys
     args = list(sys.argv[1:] if argv is None else argv)
+    if args and args[0] == "levelforge":
+        from . import levelforge
+        return levelforge.main(args[1:])
     if args and args[0] == "publish":
         from . import publish
         return publish.main(args[1:])
