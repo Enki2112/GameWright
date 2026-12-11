@@ -1,0 +1,9 @@
+{
+  "schema": "levelforge.reference_brief/1",
+  "asset_id": "supply_crate",
+  "role": "prop:supply_crate",
+  "template": "Rigid prop",
+  "size_wdh_m": [1.2, 1.2, 1.0],
+  "pivot_snap_notes": "Base centre, upright. Match the approved research-station proxy.",
+  "views": {"three-quarter": {"file": "supply_crate.png", "provenance": "observed", "source": "Original measured concept illustration for this fixture."}}
+}

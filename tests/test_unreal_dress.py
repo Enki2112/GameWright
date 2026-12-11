@@ -131,3 +131,46 @@ def test_build_places_fits_and_hides_only_dressed_boxes(tmp_path):
     assert any("SM_Gone" in w for w in log["warn"])
     gd.build(str(plan))                                                                     # a re-run replaces, not stacks
     assert len([x for x in world if x.mesh]) == 1
+
+
+def test_supply_crate_canvas_catalog_twice(tmp_path, monkeypatch):
+    import json
+    from pathlib import Path
+    from collections import Counter
+    from gamewright.__main__ import main
+    from gamewright import levelforge
+    import gamewright_check_crate as verify
+    root = Path(ROOT)
+    kit = root / "unreal/GameWright/Resources/LevelForge/SupplyCrate"
+    main([str(root / "docs/GDD_TEMPLATE.md"), "--out", str(tmp_path)])
+    brief = kit / "supply_crate.reference.json"
+    spec = tmp_path / "props/supply_crate.spec.json"
+    ref = levelforge.inspect_brief(brief, spec)
+    assert levelforge.request(brief, ref, "tripo", None)[0][1].is_file()
+    plan = tmp_path / "research_station.plan.json"
+    record = json.loads(plan.read_text())
+    record["approved"] = True
+    plan.write_text(json.dumps(record))
+    main(["dress", str(tmp_path), "--catalog", str(kit)])
+    data, why = gd.load(str(plan))
+    assert not why
+    assert Counter(i["group"] for i in data["instances"]) == {"lobby": 3, "server_hall": 2}
+    world = []
+    _, _, of = gd.labels(data)
+    for inst in data["instances"]:
+        label, folder = of(inst["group"], inst["part"])
+        _Actor(world, label, folder)
+    fake, _ = _fake(world, {verify.ASSET})
+    class StaticMesh:
+        pass
+    mesh = StaticMesh()
+    fake.StaticMesh = StaticMesh
+    fake.load_asset = lambda path: mesh if path == verify.ASSET else None
+    monkeypatch.setattr(gd, "unreal", fake)
+    monkeypatch.setattr(gb, "unreal", fake)
+    monkeypatch.setitem(sys.modules, "unreal", fake)
+    for _ in range(2):
+        assert gd.build(str(plan)) == 5
+        for actor in world:
+            actor.static_mesh_component.static_mesh = actor.mesh
+        assert verify.check(str(plan)) == 5

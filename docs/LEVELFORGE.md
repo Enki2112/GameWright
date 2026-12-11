@@ -15,3 +15,5 @@ Start from a GameWright checkout containing this feature. For Unity 6, install u
 7. Run `python -m gamewright dress work/station --catalog work/kit`, then click Dress in the editor. Inspect the crate placements, test Undo and Dress again. Run the existing Wire and Validate stages and play through the level. The current Dress builder regenerates its Dress group; keep manual adjustments outside it. Confirm final proportions in the editor.
 
 The AI generation and catalog commands run in your development environment. Claude Code, Codex or Unreal MCP can invoke exposed actions, but no assistant connection is required for the offline workflow.
+
+For the UE 5.9 native Canvas supply-crate authoring kit, image, catalog and scene acceptance check, see [SupplyCrate](../unreal/GameWright/Resources/LevelForge/SupplyCrate/README.md).
